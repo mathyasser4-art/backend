@@ -1,5 +1,5 @@
 const schoolSubjectRouter = require('express').Router()
-const { addSchoolSubject, updateSchoolSubject, removeSchoolSubject, getSchoolSubject } = require('./controller/schoolSubject.controler')
+const { addSchoolSubject, updateSchoolSubject, removeSchoolSubject, getSchoolSubject } = require('./controller/schoolSubject.controller')
 const { itAuth } = require('../../middleware/auth')
 
 schoolSubjectRouter.get('/schoolSubject/getSchoolSubject', itAuth, getSchoolSubject)

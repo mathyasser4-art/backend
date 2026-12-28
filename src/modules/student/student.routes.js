@@ -1,6 +1,6 @@
 const studentRouter = require('express').Router()
 const { addStudent, getStudent, updateStudent, deleteStudent, removeStudentFromClass, search, getClass, getAssignment, getAssignmentDetails } = require('./controller/student.controller')
-const { itAuth, studentAuth, itOrTeacherAuth } = require('../../middleware/auth')
+const { itOrTeacherAuth, studentAuth } = require('../../middleware/auth')
 
 studentRouter.post('/student/addStudent/:pageNumber', itOrTeacherAuth, addStudent)
 studentRouter.put('/student/updateStudent/:studentID/:pageNumber', itOrTeacherAuth, updateStudent)

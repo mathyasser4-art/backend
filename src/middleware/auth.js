@@ -29,7 +29,7 @@ const findUserByToken = async (token) => {
   let payload;
   try {
     payload = jwt.verify(token, env.tokenSecret);
-  } catch (error) {
+  } catch {
     return null;
   }
   return payload && payload.id ? userModel.findById(payload.id) : null;
@@ -127,6 +127,8 @@ module.exports = {
   itAuth: requireRole(['IT', 'School', 'Grade']),
   itOrTeacherAuth: requireRole(['IT', 'School', 'Grade', 'Teacher'], { checkSubscription: true }),
   supervisorAuth: requireRole(['Supervisor']),
+  /** Everyone who may look at the work of classes and students. */
+  followerAuth: requireRole([...HOST_ROLES, 'Supervisor']),
   generalAuth: requireRole(null, {
     checkSubscription: true,
     disabledMessage: MESSAGES.disabled,

@@ -1,6 +1,5 @@
 const userModel = require('../../../../DB/models/user.model')
 const classModel = require('../../../../DB/models/class.model')
-const schoolSubjectModel = require('../../../../DB/models/schoolSubject.model')
 const bcrypt = require('bcryptjs')
 
 const getOrganizations = async (req, res) => {
@@ -27,7 +26,7 @@ const addOrganization = async (req, res) => {
         let hashPassword
         try {
             hashPassword = await bcrypt.hash(password, parseInt(process.env.SALTROUNDS) || 10)
-        } catch (err) {
+        } catch {
             return res.status(500).json({ message: 'Error hashing password' })
         }
 
@@ -67,7 +66,7 @@ const updateOrganization = async (req, res) => {
         const { orgID } = req.params
         const { userName, email, password, schoolsList } = req.body
 
-        const targetOrg = await userModel.findById(orgID)
+        const targetOrg = await userModel.findOne({ _id: orgID, role: 'Organization' })
         if (!targetOrg) {
             return res.json({ message: 'Organization not found' })
         }
@@ -78,7 +77,7 @@ const updateOrganization = async (req, res) => {
         if (password) {
             try {
                 updateData.password = await bcrypt.hash(password, parseInt(process.env.SALTROUNDS) || 10)
-            } catch (err) {
+            } catch {
                 return res.status(500).json({ message: 'Error hashing password' })
             }
         }
@@ -116,7 +115,7 @@ const updateOrganization = async (req, res) => {
 const deleteOrganization = async (req, res) => {
     try {
         const { orgID } = req.params
-        const targetOrg = await userModel.findById(orgID)
+        const targetOrg = await userModel.findOne({ _id: orgID, role: 'Organization' })
         if (!targetOrg) {
             return res.json({ message: 'Organization not found' })
         }
@@ -142,7 +141,7 @@ const deleteOrganization = async (req, res) => {
 const disableOrganization = async (req, res) => {
     try {
         const { orgID } = req.params
-        const targetOrg = await userModel.findById(orgID)
+        const targetOrg = await userModel.findOne({ _id: orgID, role: 'Organization' })
         if (!targetOrg) {
             return res.json({ message: 'Organization not found' })
         }
@@ -163,7 +162,7 @@ const disableOrganization = async (req, res) => {
 const getOrganizationDetails = async (req, res) => {
     try {
         const { orgID } = req.params
-        const targetOrg = await userModel.findById(orgID)
+        const targetOrg = await userModel.findOne({ _id: orgID, role: 'Organization' })
             .select('userName email disable schoolsList')
             .populate({ path: 'schoolsList', select: 'userName email disable' })
 
@@ -219,7 +218,7 @@ const getOrgTeachers = async (req, res) => {
     try {
         const { orgID } = req.params
         const { schoolID } = req.query
-        const targetOrg = await userModel.findById(orgID).select('schoolsList')
+        const targetOrg = await userModel.findOne({ _id: orgID, role: 'Organization' }).select('schoolsList')
         if (!targetOrg) {
             return res.json({ message: 'Organization not found' })
         }
@@ -250,7 +249,7 @@ const getOrgStudents = async (req, res) => {
     try {
         const { orgID } = req.params
         const { schoolID } = req.query
-        const targetOrg = await userModel.findById(orgID).select('schoolsList')
+        const targetOrg = await userModel.findOne({ _id: orgID, role: 'Organization' }).select('schoolsList')
         if (!targetOrg) {
             return res.json({ message: 'Organization not found' })
         }
@@ -281,7 +280,7 @@ const getOrgClasses = async (req, res) => {
     try {
         const { orgID } = req.params
         const { schoolID } = req.query
-        const targetOrg = await userModel.findById(orgID).select('schoolsList')
+        const targetOrg = await userModel.findOne({ _id: orgID, role: 'Organization' }).select('schoolsList')
         if (!targetOrg) {
             return res.json({ message: 'Organization not found' })
         }

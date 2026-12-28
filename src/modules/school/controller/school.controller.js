@@ -1,125 +1,84 @@
-const userModel = require('../../../../DB/models/user.model')
-const classModel = require('../../../../DB/models/class.model')
-const schoolSubjectModel = require('../../../../DB/models/schoolSubject.model')
 const bcrypt = require('bcryptjs');
+const classModel = require('../../../../DB/models/class.model');
+const schoolSubjectModel = require('../../../../DB/models/schoolSubject.model');
+const userModel = require('../../../../DB/models/user.model');
+const handle = require('../../../middleware/handle');
+const { createAccount, schoolOf, updateAccount } = require('../../../services/schoolAccounts');
 
-const getSchool = async (req, res) => {
-    try {
-        const allSchools = await userModel.find({ role: { $in: ["School", "Grade"] } }).select('userName email disable role')
-        if (allSchools.length != 0) {
-            res.json({ message: "success", allSchools })
-        } else {
-            res.json({ message: "There is no any school yet." })
-        }
-    } catch (error) {
-        res.status(502).json({ message: error.message })
-    }
-}
+/** The schools themselves, as the admin dashboard shows them. */
 
-const addSchool = async (req, res) => {
-    try {
-        const { userName, password } = req.body
-        const findSchool = await userModel.findOne({ userName })
-        if (findSchool) {
-            res.json({ message: "This name is already registered" })
-        } else {
-            try {
-                const hashPassword = await bcrypt.hash(password, parseInt(process.env.SALTROUNDS))
-                req.body.password = hashPassword
-            } catch (bcryptError) {
-                return res.status(500).json({ message: 'Error hashing password' })
-            }
-            req.body.verify = true
-            req.body.role = req.body.role || 'Grade'
-            const addSchool = new userModel(req.body)
-            await addSchool.save()
-            const allSchools = await userModel.find({ role: { $in: ["School", "Grade"] } }).select('userName email disable role')
-            res.json({ message: "success", allSchools })
-        }
-    } catch (error) {
-        res.status(502).json({ message: error.message })
-    }
-}
+const ROLES = ['School', 'Grade'];
+const NOT_FOUND = { message: 'This account is not found' };
 
-const updateSchool = async (req, res) => {
-    try {
-        const { schoolID } = req.params
-        if (req.body.password != undefined) {
-            try {
-                const hashPassword = await bcrypt.hash(req.body.password, parseInt(process.env.SALTROUNDS))
-                req.body.password = hashPassword
-            } catch (bcryptError) {
-                return res.status(500).json({ message: 'Error hashing password' })
-            }
-        }
-        const updateSchool = await userModel.findByIdAndUpdate(schoolID, req.body)
-        if (updateSchool) {
-            const allSchools = await userModel.find({ role: { $in: ["School", "Grade"] } }).select('userName email disable role')
-            res.json({ message: "success", allSchools })
-        } else {
-            res.json({ message: "This account is not found" })
-        }
-    } catch (error) {
-        res.status(502).json({ message: error.message })
-    }
-}
+const findSchool = (id) => userModel.findOne({ _id: id, role: { $in: ROLES } });
 
-const deleteSchool = async (req, res) => {
-    try {
-        const { schoolID } = req.params
-        const findSchool = await userModel.findById(schoolID)
-        if (findSchool) {
-            const findEmployee = await userModel.find({ createdBy: schoolID })
-            if (findEmployee.length != 0) {
-                res.json({ message: "There are many people linked to this account, such as teachers, students and it, so delete their accounts first." })
-            } else {
-                const findClasses = await classModel.find({ school: schoolID })
-                if (findClasses.length != 0) {
-                    res.json({ message: "There are many classes linked to this account, so delete this classes first." })
-                } else {
-                    const findSubjects = await schoolSubjectModel.find({ school: schoolID })
-                    if (findSubjects.length != 0) {
-                        res.json({ message: "There are many subjects linked to this account, so delete this subjects first." })
-                    } else {
-                        await userModel.findByIdAndDelete(schoolID)
-                        const allSchools = await userModel.find({ role: { $in: ["School", "Grade"] } }).select('userName email disable role')
-                        res.json({ message: "success", allSchools })
-                    }
-                }
-            }
-        } else {
-            res.json({ message: "This account is not found" })
-        }
-    } catch (error) {
-        res.status(502).json({ message: error.message })
-    }
-}
+const sendList = async (res) => {
+  const allSchools = await userModel
+    .find({ role: { $in: ROLES } })
+    .select('userName email disable role');
+  res.json({ message: 'success', allSchools });
+};
 
-const disableSchool = async (req, res) => {
-    try {
-        const { schoolID } = req.params
-        const findSchool = await userModel.findById(schoolID)
-        if (findSchool) {
-            if (findSchool.disable) {
-                await userModel.findByIdAndUpdate(schoolID, { disable: false })
-                await userModel.updateMany({ createdBy: schoolID }, { disable: false })
-            } else {
-                await userModel.findByIdAndUpdate(schoolID, { disable: true })
-                await userModel.updateMany({ createdBy: schoolID }, { disable: true })
-            }
-            const allSchools = await userModel.find({ role: { $in: ["School", "Grade"] } }).select('userName email disable role')
-            res.json({ message: "success", allSchools })
-        } else {
-            res.json({ message: "This account is not found" })
-        }
-    } catch (error) {
-        res.status(502).json({ message: error.message })
-    }
-}
+const getSchool = handle(async (req, res) => {
+  if (await userModel.exists({ role: { $in: ROLES } })) return sendList(res);
+  return res.json({ message: 'There is no any school yet.' });
+});
+
+const addSchool = handle(async (req, res) => {
+  const { userName, role } = req.body;
+  if (await userModel.exists({ userName })) {
+    return res.json({ message: 'This name is already registered' });
+  }
+  await createAccount(ROLES.includes(role) ? role : 'Grade', req.body);
+  return sendList(res);
+});
+
+const updateSchool = handle(async (req, res) => {
+  const school = await findSchool(req.params.schoolID);
+  if (!school) return res.json(NOT_FOUND);
+  await updateAccount(school.role, school._id, {}, req.body);
+  return sendList(res);
+});
+
+/** Only an empty school can be deleted, so nobody is left without one. */
+const deleteSchool = handle(async (req, res) => {
+  const school = await findSchool(req.params.schoolID);
+  if (!school) return res.json(NOT_FOUND);
+  if (await userModel.exists({ createdBy: school._id })) {
+    return res.json({
+      message:
+        'There are many people linked to this account, such as teachers, students and it, so delete their accounts first.',
+    });
+  }
+  if (await classModel.exists({ school: school._id })) {
+    return res.json({
+      message: 'There are many classes linked to this account, so delete this classes first.',
+    });
+  }
+  if (await schoolSubjectModel.exists({ school: school._id })) {
+    return res.json({
+      message: 'There are many subjects linked to this account, so delete this subjects first.',
+    });
+  }
+  await userModel.deleteOne({ _id: school._id });
+  return sendList(res);
+});
+
+/** Switches a school off or on again, with everybody in it. */
+const disableSchool = handle(async (req, res) => {
+  const school = await findSchool(req.params.schoolID);
+  if (!school) return res.json(NOT_FOUND);
+  const disable = !school.disable;
+  await userModel.updateMany(
+    { $or: [{ _id: school._id }, { createdBy: school._id }] },
+    { disable },
+  );
+  return sendList(res);
+});
 
 const registerTeachers = async (req, res) => {
     try {
-        const schoolID = (req.userData.role === 'IT' || req.userData.role === 'Teacher') ? (req.userData.createdBy?._id || req.userData.createdBy || req.userData._id) : req.userData._id;
+        const schoolID = schoolOf(req.userData) || req.userData._id;
         const payload = req.body;
         const teachersArray = Array.isArray(payload) ? payload : (payload.teachers || [payload]);
 

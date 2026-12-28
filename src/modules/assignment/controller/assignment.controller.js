@@ -1,8 +1,7 @@
 const assignmentModel = require('../../../../DB/models/assignment.model')
 const answerModel = require('../../../../DB/models/answer.model')
-const cloudinaryConfig = require('../../../services/cloudinary')
-const cloudinary = require("cloudinary").v2;
-cloudinaryConfig()
+const classModel = require('../../../../DB/models/class.model')
+const { classesOf, mayFollowTeacher } = require('../../../services/schoolAccounts')
 
 const createAssignment = async (req, res) => {
     try {
@@ -23,7 +22,7 @@ const getAssignment = async (req, res) => {
     try {
         const teacherID = req.userData._id
         const allAssignment = await assignmentModel.find({ createdBy: teacherID }).populate({ path: 'questions', select: '-correctAnswer -questionPicID -wrongAnswerID -chapter' }).sort({ _id: -1 })
-        if (allAssignment.length != 0) {
+        if (allAssignment.length > 0) {
             res.json({ message: "success", allAssignment })
         } else {
             res.json({ message: "There is no any assignment yet." })
@@ -139,8 +138,6 @@ const duplicateAssignment = async (req, res) => {
 const getStudentResults = async (req, res) => {
     try {
         const { assignmentID } = req.params;
-        const teacherID = req.userData._id;
-
         // Get the assignment and verify teacher owns it
         const assignment = await assignmentModel.findById(assignmentID)
             .populate('questions');
@@ -149,15 +146,8 @@ const getStudentResults = async (req, res) => {
             return res.status(404).json({ message: "Assignment not found" });
         }
 
-        // Check permissions: allow assignment creator OR School / IT / Supervisor / Admin accounts
-        if (req.userData) {
-            const userRole = req.userData.role;
-            const isOwner = String(assignment.createdBy) === String(req.userData._id);
-            const isSchoolOrAdmin = userRole === 'School' || userRole === 'IT' || userRole === 'Supervisor' || userRole === 'Admin';
-
-            if (!isOwner && !isSchoolOrAdmin) {
-                return res.status(403).json({ message: "Access denied - You don't have permission to view this assignment's reports" });
-            }
+        if (!(await mayFollowTeacher(req.userData, assignment.createdBy))) {
+            return res.status(403).json({ message: "Access denied - You don't have permission to view this assignment's reports" });
         }
 
         // Get all answers for this assignment with student information
@@ -231,11 +221,13 @@ const getStudentResults = async (req, res) => {
 const getAssignmentByClass = async (req, res) => {
     try {
         const { classID } = req.params;
+        const isOwn = await classModel.exists({ $and: [{ _id: classID }, classesOf(req.userData)] });
+        if (!isOwn) return res.json({ message: "There is no class with this id" });
         const allAssignment = await assignmentModel.find({ classes: classID })
             .populate([{ path: 'questions', select: '-chapter -correctAnswer -questionPicID -wrongAnswerID' }, { path: 'classes', select: 'class' }, { path: 'students.solveBy', select: 'userName' }])
             .sort({ _id: -1 });
 
-        if (allAssignment.length != 0) {
+        if (allAssignment.length > 0) {
             res.json({ message: "success", allAssignment });
         } else {
             res.json({ message: "There is no any assignment yet." });

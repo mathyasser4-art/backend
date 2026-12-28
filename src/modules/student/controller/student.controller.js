@@ -1,265 +1,145 @@
-const userModel = require('../../../../DB/models/user.model')
-const classModel = require('../../../../DB/models/class.model')
-const assignmentModel = require('../../../../DB/models/assignment.model')
-const answerModel = require('../../../../DB/models/answer.model')
-const mongoose = require('mongoose')
-
-const cloudinaryConfig = require('../../../services/cloudinary')
-const cloudinary = require("cloudinary").v2;
-cloudinaryConfig()
-const bcrypt = require('bcryptjs');
+const answerModel = require('../../../../DB/models/answer.model');
+const assignmentModel = require('../../../../DB/models/assignment.model');
+const classModel = require('../../../../DB/models/class.model');
+const userModel = require('../../../../DB/models/user.model');
+const handle = require('../../../middleware/handle');
 const { shuffleAndBalanceMCQ } = require('../../../services/mcqShuffle.service');
-const { getTeacherStudentQuery } = require('../../../services/roster.service');
+const { removeAnswers } = require('../../../services/removeAnswers');
+const {
+  PAGE_SIZE,
+  contains,
+  createAccount,
+  pageCount,
+  schoolOf,
+  skipFor,
+  studentsOf,
+  updateAccount,
+} = require('../../../services/schoolAccounts');
 
-const getStudent = async (req, res) => {
-    try {
-        const { pageNumber } = req.params
-        const isAll = req.query.all === 'true' || pageNumber === 'all' || req.query.limit === 'all';
-        const page = parseInt(pageNumber, 10) || 1;
-        const limit = isAll ? 0 : (parseInt(req.query.limit, 10) || 20);
-        const skippedNumber = isAll ? 0 : (page - 1) * limit;
+/** The students of a school or teacher, and what a student sees of the own homework. */
 
-        const schoolID = (req.userData.role == 'IT' || req.userData.role == 'Teacher') ? (req.userData.createdBy?._id || req.userData.createdBy) : req.userData._id
-        if ((req.userData.role === 'IT' || req.userData.role === 'Teacher') && !schoolID) {
-            return res.json({ message: "Your account is not linked to any school." })
-        }
-        
-        let query = { role: "Student" }
-        if (req.userData.role === 'Teacher') {
-            query = await getTeacherStudentQuery(req.userData._id, schoolID);
-        } else if (schoolID) {
-            query.createdBy = schoolID;
-        }
+const NOT_FOUND = { message: 'This student is not found' };
+const NO_SCHOOL = {
+  message:
+    'Your account is not linked to any school. Please contact your school administrator to link your account before creating students.',
+};
 
-        let studentQuery = userModel.find(query).select('userName email class').populate({ path: 'class', select: 'class' });
-        if (!isAll && limit > 0) {
-            studentQuery = studentQuery.skip(skippedNumber).limit(limit);
-        }
-        const allStudent = await studentQuery;
-        const countStudent = await userModel.countDocuments(query);
-        if (allStudent.length != 0) {
-            res.json({ 
-                message: "success", 
-                allStudent, 
-                numberOfStudent: countStudent, 
-                totalPage: isAll ? 1 : Math.ceil(countStudent / (limit || 20)) 
-            });
-        } else {
-            res.json({ message: "There is no any student yet." })
-        }
-    } catch (error) {
-        res.status(502).json({ message: error.message })
+/** One page of students in the way the pages expect it. `all` skips the pages. */
+const sendPage = async (req, res, { isAll = false, size = PAGE_SIZE } = {}) => {
+  const query = await studentsOf(req.userData);
+  const list = userModel
+    .find(query)
+    .select('userName email class')
+    .populate({ path: 'class', select: 'class' });
+  if (!isAll) list.skip(skipFor(req.params.pageNumber, size)).limit(size);
+  const [allStudent, numberOfStudent] = await Promise.all([
+    list,
+    userModel.countDocuments(query),
+  ]);
+  res.json({
+    message: 'success',
+    allStudent,
+    numberOfStudent,
+    totalPage: isAll ? 1 : pageCount(numberOfStudent, size),
+  });
+};
+
+const getStudent = handle(async (req, res) => {
+  if (!schoolOf(req.userData)) {
+    return res.json({ message: 'Your account is not linked to any school.' });
+  }
+  if (!(await userModel.exists(await studentsOf(req.userData)))) {
+    return res.json({ message: 'There is no any student yet.' });
+  }
+  const { all, limit } = req.query;
+  return sendPage(req, res, {
+    isAll: all === 'true' || limit === 'all' || req.params.pageNumber === 'all',
+    size: Number.parseInt(limit, 10) || PAGE_SIZE,
+  });
+});
+
+/** The form; a class counts only if it belongs to the same school. */
+const ownClassOnly = async (req) => {
+  const { class: classId, ...form } = req.body;
+  if (!classId) return form;
+  const isOwn = await classModel.exists({ _id: classId, school: schoolOf(req.userData) });
+  return isOwn ? req.body : form;
+};
+
+const addStudent = handle(async (req, res) => {
+  const { userData } = req;
+  const school = schoolOf(userData);
+  if (!school) return res.json(NO_SCHOOL);
+  const { userName } = req.body;
+  if (await userModel.exists({ userName, role: 'Student', createdBy: school })) {
+    return res.json({ message: 'This student name is already registered' });
+  }
+
+  const isTeacher = userData.role === 'Teacher';
+  if (isTeacher && userData.maxStudents > 0) {
+    const count = await userModel.countDocuments(await studentsOf(userData));
+    if (count >= userData.maxStudents) {
+      return res.json({
+        message: `You have reached your limit of ${userData.maxStudents} students.`,
+      });
     }
-}
+  }
 
-const addStudent = async (req, res) => {
-    try {
-        const { userName, password } = req.body
-        const schoolID = (req.userData.role == 'IT' || req.userData.role == 'Teacher') ? (req.userData.createdBy?._id || req.userData.createdBy) : req.userData._id
-        if ((req.userData.role === 'IT' || req.userData.role === 'Teacher') && !schoolID) {
-            return res.json({ message: "Your account is not linked to any school. Please contact your school administrator to link your account before creating students." })
-        }
-        const findStudent = await userModel.findOne({ userName, role: "Student", createdBy: schoolID })
-        if (findStudent) {
-            res.json({ message: "This student name is already registered" })
-        } else {
-            if (req.userData.role === 'Teacher') {
-                const maxStudents = req.userData.maxStudents;
-                if (maxStudents !== undefined && maxStudents !== null && maxStudents > 0) {
-                    const teacherQuery = await getTeacherStudentQuery(req.userData._id, schoolID);
-                    const currentStudentCount = await userModel.countDocuments(teacherQuery);
-                    if (currentStudentCount >= maxStudents) {
-                        return res.json({ message: `You have reached your limit of ${maxStudents} students.` });
-                    }
-                }
-            }
-            const { pageNumber } = req.params
-            const skippedNumber = (pageNumber - 1) * 20
-            try {
-                const hashPassword = await bcrypt.hash(password, parseInt(process.env.SALTROUNDS))
-                req.body.password = hashPassword
-            } catch (bcryptError) {
-                return res.status(500).json({ message: 'Error hashing password' })
-            }
-            req.body.verify = true
-            req.body.role = 'Student'
-            req.body.createdBy = schoolID
-            if (req.userData.role === 'Teacher') {
-                req.body.teacher = req.userData._id
-            }
-            const addStudent = new userModel(req.body)
-            await addStudent.save()
+  await createAccount('Student', await ownClassOnly(req), {
+    createdBy: school,
+    ...(isTeacher && { teacher: userData._id }),
+  });
+  return sendPage(req, res);
+});
 
-            let query = { role: "Student" }
-            if (req.userData.role === 'Teacher') {
-                query = await getTeacherStudentQuery(req.userData._id, schoolID);
-            } else if (schoolID) {
-                query.createdBy = schoolID;
-            }
-            const allStudent = await userModel.find(query).select('userName email class').populate({ path: 'class', select: 'class' }).skip(skippedNumber).limit(20)
-            const countStudent = await userModel.countDocuments(query);
-            res.json({ message: "success", allStudent, numberOfStudent: countStudent, totalPage: Math.ceil(countStudent / 20) })
-        }
-    } catch (error) {
-        res.status(502).json({ message: error.message })
-    }
-}
+const updateStudent = handle(async (req, res) => {
+  const updated = await updateAccount(
+    'Student',
+    req.params.studentID,
+    await studentsOf(req.userData),
+    await ownClassOnly(req),
+  );
+  if (!updated) return res.json(NOT_FOUND);
+  return sendPage(req, res);
+});
 
-const updateStudent = async (req, res) => {
-    try {
-        const { studentID, pageNumber } = req.params
-        const schoolID = (req.userData.role == 'IT' || req.userData.role == 'Teacher') ? (req.userData.createdBy?._id || req.userData.createdBy) : req.userData._id
-        if ((req.userData.role === 'IT' || req.userData.role === 'Teacher') && !schoolID) {
-            return res.json({ message: "Your account is not linked to any school." })
-        }
-        if (req.userData.role === 'Teacher') {
-            const teacherQuery = await getTeacherStudentQuery(req.userData._id, schoolID);
-            const verifyStudent = await userModel.findOne({ _id: studentID, ...teacherQuery });
-            if (!verifyStudent) {
-                return res.json({ message: "You do not have access to update this student" })
-            }
-        }
-        if (req.body.password != undefined) {
-            try {
-                const hashPassword = await bcrypt.hash(req.body.password, parseInt(process.env.SALTROUNDS))
-                req.body.password = hashPassword
-            } catch (bcryptError) {
-                return res.status(500).json({ message: 'Error hashing password' })
-            }
-        }
-        const updateStudent = await userModel.findByIdAndUpdate(studentID, req.body)
-        if (updateStudent) {
-            const skippedNumber = (pageNumber - 1) * 20
-            let query = { role: "Student" }
-            if (req.userData.role === 'Teacher') {
-                query = await getTeacherStudentQuery(req.userData._id, schoolID);
-            } else if (schoolID) {
-                query.createdBy = schoolID;
-            }
-            const countStudent = await userModel.countDocuments(query);
-            const allStudent = await userModel.find(query).select('userName email class').populate({ path: 'class', select: 'class' }).skip(skippedNumber).limit(20)
-            res.json({ message: "success", allStudent, numberOfStudent: countStudent, totalPage: Math.ceil(countStudent / 20) })
-        } else {
-            res.json({ message: "This student is not found" })
-        }
-    } catch (error) {
-        res.status(502).json({ message: error.message })
-    }
-}
+const deleteStudent = handle(async (req, res) => {
+  const student = await userModel.findOneAndDelete({
+    $and: [{ _id: req.params.studentID }, await studentsOf(req.userData)],
+  });
+  if (!student) return res.json(NOT_FOUND);
+  await removeAnswers({ solveBy: student._id });
+  return sendPage(req, res);
+});
 
-const deleteStudent = async (req, res) => {
-    try {
-        const { studentID, pageNumber } = req.params
-        const schoolID = (req.userData.role == 'IT' || req.userData.role == 'Teacher') ? (req.userData.createdBy?._id || req.userData.createdBy) : req.userData._id
-        let findStudentQuery = { _id: studentID, role: 'Student' }
-        if (req.userData.role === 'Teacher') {
-            const teacherQuery = await getTeacherStudentQuery(req.userData._id, schoolID);
-            findStudentQuery = { _id: studentID, ...teacherQuery };
-        } else if (schoolID) {
-            findStudentQuery.createdBy = schoolID;
-        }
-        const findStudent = await userModel.findOne(findStudentQuery)
-        if (findStudent) {
-            const deleteStudent = await userModel.findByIdAndDelete(studentID)
-            if (deleteStudent) {
-                try {
-                    const findAnswer = await answerModel.find({ solveBy: deleteStudent._id })
-                    for (let index = 0; index < findAnswer.length; index++) {
-                        const element = findAnswer[index];
-                        for (let index = 0; index < element.questions.length; index++) {
-                            const subElement = element.questions[index];
-                            if (subElement.stepsPicID) {
-                                try {
-                                    await cloudinary.uploader.destroy(subElement.stepsPicID)
-                                } catch (cErr) {
-                                    console.error("Cloudinary cleanup error:", cErr.message);
-                                }
-                            }
-                        }
-                    }
-                    await answerModel.deleteMany({ solveBy: deleteStudent._id })
-                } catch (ansErr) {
-                    console.error("Answer cleanup error:", ansErr.message);
-                }
-                const skippedNumber = (pageNumber - 1) * 20
-                let query = { role: "Student" }
-                if (req.userData.role === 'Teacher') {
-                    query = await getTeacherStudentQuery(req.userData._id, schoolID);
-                } else if (schoolID) {
-                    query.createdBy = schoolID;
-                }
-                const countStudent = await userModel.countDocuments(query);
-                const allStudent = await userModel.find(query).select('userName email class').populate({ path: 'class', select: 'class' }).skip(skippedNumber).limit(20)
-                res.json({ message: "success", allStudent, numberOfStudent: countStudent, totalPage: Math.ceil(countStudent / 20) })
-            } else {
-                res.json({ message: "an error is happend" })
-            }
-        } else {
-            res.json({ message: "This student is not found" })
-        }
-    } catch (error) {
-        res.status(502).json({ message: error.message })
-    }
-}
+const removeStudentFromClass = handle(async (req, res) => {
+  const { studentID, classID } = req.params;
+  const student = await userModel.findOneAndUpdate(
+    { $and: [{ _id: studentID }, await studentsOf(req.userData)] },
+    { $unset: { class: 1 } },
+  );
+  if (!student) return res.json(NOT_FOUND);
+  const allStudent = await userModel.find({ class: classID, role: 'Student' }).select('userName');
+  return res.json({ message: 'success', allStudent });
+});
 
-const removeStudentFromClass = async (req, res) => {
-    try {
-        const { studentID, classID } = req.params
-        const schoolID = (req.userData.role == 'IT' || req.userData.role == 'Teacher') ? (req.userData.createdBy?._id || req.userData.createdBy) : req.userData._id
-        let findStudentQuery = { _id: studentID, role: 'Student' }
-        if (req.userData.role === 'Teacher') {
-            const teacherQuery = await getTeacherStudentQuery(req.userData._id, schoolID);
-            findStudentQuery = { _id: studentID, ...teacherQuery };
-        } else if (schoolID) {
-            findStudentQuery.createdBy = schoolID;
-        }
-        const findStudent = await userModel.findOne(findStudentQuery)
-        if (findStudent) {
-            const removeFromClass = await userModel.findByIdAndUpdate(studentID, { $unset: { class: 1 } })
-            if (removeFromClass) {
-                const query = { class: classID, role: 'Student' }
-                const allStudent = await userModel.find(query).select('userName')
-                res.json({ message: "success", allStudent })
-            } else {
-                res.json({ message: "an error is happend" })
-            }
-        } else {
-            res.json({ message: "This student is not found" })
-        }
-    } catch (error) {
-        res.status(502).json({ message: error.message })
-    }
-}
-
-const search = async (req, res) => {
-    try {
-        const { searchKey } = req.params
-        const schoolID = (req.userData.role == 'IT' || req.userData.role == 'Teacher') ? (req.userData.createdBy?._id || req.userData.createdBy) : req.userData._id
-        let query = { 'userName': { $regex: searchKey, $options: 'i' }, role: "Student" }
-        if (req.userData.role === 'Teacher') {
-            const teacherQuery = await getTeacherStudentQuery(req.userData._id, schoolID);
-            query = {
-                'userName': { $regex: searchKey, $options: 'i' },
-                ...teacherQuery
-            };
-        } else if (schoolID) {
-            query.createdBy = schoolID;
-        }
-        let findStudent = await userModel.find(query).select('userName email class').populate({ path: 'class', select: 'class' })
-        if (findStudent.length != 0) {
-            res.json({ message: 'success', allStudent: findStudent })
-        } else {
-            res.json({ message: 'There are no student available with this name' })
-        }
-    } catch (error) {
-        res.status(502).json({ message: error.message })
-    }
-}
+const search = handle(async (req, res) => {
+  const allStudent = await userModel
+    .find({
+      $and: [{ userName: contains(req.params.searchKey) }, await studentsOf(req.userData)],
+    })
+    .select('userName email class')
+    .populate({ path: 'class', select: 'class' });
+  if (allStudent.length === 0) {
+    return res.json({ message: 'There are no student available with this name' });
+  }
+  return res.json({ message: 'success', allStudent });
+});
 
 const getClass = async (req, res) => {
     try {
         const studentID = req.userData._id
-        let findStudent = await userModel.findById(studentID).select('class classList teacher teacherList').populate([
+        const findStudent = await userModel.findById(studentID).select('class classList teacher teacherList').populate([
             {
                 path: 'class',
                 select: 'class teachers',
@@ -290,7 +170,7 @@ const getClass = async (req, res) => {
             }
         ])
         if (findStudent) {
-            let teachersList = [...(findStudent.class?.teachers || [])];
+            const teachersList = [...(findStudent.class?.teachers || [])];
             if (findStudent.teacher && !teachersList.some(t => (t._id || t).toString() === (findStudent.teacher._id || findStudent.teacher).toString())) {
                 teachersList.push(findStudent.teacher);
             }
@@ -319,10 +199,10 @@ const getAssignment = async (req, res) => {
     try {
         const studentID = req.userData._id
         const { teacherID } = req.params
-        let findStudent = await userModel.findById(studentID).select('class')
+        const findStudent = await userModel.findById(studentID).select('class')
         if (findStudent) {
             const getAssignment = await assignmentModel.find({ createdBy: teacherID }).select('-questions').sort({ _id: -1 })
-            if (getAssignment.length != 0) {
+            if (getAssignment.length > 0) {
                 const allAssignment = []
                 for (let index = 0; index < getAssignment.length; index++) {
                     const element = getAssignment[index];
@@ -368,12 +248,12 @@ const getAssignmentDetails = async (req, res) => {
         const studentID = req.userData._id
         let assignment = await assignmentModel.findById(assignmentID).select('-classes -createdBy').populate({ path: 'questions', select: '-questionPicID -wrongAnswerID -chapter' })
         if (assignment) {
-            const findStudent = assignment.students?.filter(e => String(e.solveBy) == String(studentID))[0]
+            const findStudent = assignment.students?.find(e => String(e.solveBy) === String(studentID))
             if (findStudent) {
                 if (findStudent.attempts >= assignment.attemptsNumber) {
                     res.json({ message: "Oops!!You can't open this assignment, your number of attempts has expired." })
                 } else {
-                    const findIndex = assignment.students?.findIndex(object => String(object.solveBy) == String(studentID))
+                    const findIndex = assignment.students?.findIndex(object => String(object.solveBy) === String(studentID))
                     const currentAttemptNumber = findStudent.attempts + 1
                     assignment.students[findIndex].attempts = currentAttemptNumber
                     await assignment.save()

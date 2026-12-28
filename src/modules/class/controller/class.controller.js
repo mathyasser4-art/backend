@@ -1,277 +1,132 @@
-const classModel = require('../../../../DB/models/class.model')
-const userModel = require('../../../../DB/models/user.model')
-const bcrypt = require('bcryptjs')
+const bcrypt = require('bcryptjs');
+const classModel = require('../../../../DB/models/class.model');
+const userModel = require('../../../../DB/models/user.model');
+const handle = require('../../../middleware/handle');
+const { classesOf, schoolOf } = require('../../../services/schoolAccounts');
 
-const addClass = async (req, res) => {
-    try {
-        const schoolID = (req.userData.role == 'IT' || req.userData.role == 'Teacher') ? (req.userData.createdBy?._id || req.userData.createdBy) : req.userData._id
-        
-        const existingClass = await classModel.findOne({ class: req.body.class, school: schoolID })
-        if (existingClass) {
-            return res.json({ message: "This class name already exists" })
-        }
+/** Classes: a school manages all of its classes, a teacher the ones they teach. */
 
-        req.body.school = schoolID
-        if (req.userData.role == 'Teacher') {
-            req.body.teachers = [req.userData._id]
-        }
-        const addClassObj = new classModel(req.body)
-        await addClassObj.save()
+const FIRST_PASSWORD = '1234';
+const NOT_FOUND = { message: 'There is no class with this id' };
 
-        if (req.userData.role == 'Teacher') {
-            await userModel.findByIdAndUpdate(req.userData._id, { $addToSet: { classList: addClassObj._id } })
-        }
+const allClassesOf = (user) =>
+  classModel.find(classesOf(user)).populate({ path: 'teachers', select: 'userName' });
 
-        try {
-            const hashPassword = await bcrypt.hash('1234', parseInt(process.env.SALTROUNDS) || 10)
-            const studentData = {
-                userName: addClassObj.class,
-                email: `${addClassObj.class.replace(/\s+/g, '')}_${addClassObj._id}@student.com`,
-                password: hashPassword,
-                role: 'Student',
-                class: addClassObj._id,
-                verify: true,
-                disable: false,
-                createdBy: schoolID
-            };
-            if (req.userData.role === 'Teacher') {
-                studentData.teacher = req.userData._id;
-            } else if (req.body.teachers && req.body.teachers.length > 0) {
-                studentData.teacher = req.body.teachers[0];
-            }
-            const newStudent = new userModel(studentData)
-            await newStudent.save()
-        } catch (studentErr) {
-            console.error("Failed to auto-create student for class:", studentErr)
-        }
+/** Every new class gets one student account with the name of the class. */
+const createClassAccount = async (newClass, user) => {
+  const name = newClass.class.trim();
+  const mailName = name.replace(/[^\w]/g, '') || 'class';
+  try {
+    await userModel.create({
+      // User names have 3 to 45 letters
+      userName: (name.length < 3 ? `Class ${name}` : name).slice(0, 45),
+      email: `${mailName}_${newClass._id}@student.com`,
+      password: await bcrypt.hash(FIRST_PASSWORD, Number(process.env.SALTROUNDS)),
+      role: 'Student',
+      class: newClass._id,
+      verify: true,
+      createdBy: newClass.school,
+      ...(user.role === 'Teacher' && { teacher: user._id }),
+    });
+  } catch (error) {
+    console.error('[class] the account of a new class was not created:', error.message);
+  }
+};
 
-        let allClasses
-        if (req.userData.role == 'Teacher') {
-            allClasses = await classModel.find({ school: schoolID, teachers: req.userData._id }).populate({ path: 'teachers', select: 'userName' })
-        } else {
-            allClasses = await classModel.find({ school: schoolID }).populate({ path: 'teachers', select: 'userName' })
-        }
-        res.json({ message: "success", allClasses })
-    } catch (error) {
-        res.status(502).json({ message: error.message })
+/** Puts a teacher into a class. Both sides remember it. */
+const joinClass = async (teacher, classId) => {
+  await classModel.updateOne({ _id: classId }, { $addToSet: { teachers: teacher._id } });
+  await userModel.updateOne({ _id: teacher._id }, { $addToSet: { classList: classId } });
+  teacher.classList = [...(teacher.classList || []), classId];
+};
+
+const createClass = async (name, user) => {
+  const newClass = await classModel.create({ class: name, school: schoolOf(user) });
+  if (user.role === 'Teacher') await joinClass(user, newClass._id);
+  await createClassAccount(newClass, user);
+  return newClass;
+};
+
+const addClass = handle(async (req, res) => {
+  const name = String(req.body.class || '').trim();
+  if (!name) return res.json({ message: 'class is required' });
+  if (await classModel.exists({ class: name, school: schoolOf(req.userData) })) {
+    return res.json({ message: 'This class name already exists' });
+  }
+  await createClass(name, req.userData);
+  return res.json({ message: 'success', allClasses: await allClassesOf(req.userData) });
+});
+
+/** Several classes at once. A teacher joins the ones that exist already. */
+const addMultipleClasses = handle(async (req, res) => {
+  const { classNames } = req.body;
+  if (!Array.isArray(classNames) || classNames.length === 0) {
+    return res.json({ message: 'No class names provided' });
+  }
+  const names = new Set(
+    classNames.map((name) => (typeof name === 'string' ? name.trim() : '')).filter(Boolean),
+  );
+
+  let createdCount = 0;
+  for (const name of names) {
+    const existing = await classModel.findOne({ class: name, school: schoolOf(req.userData) });
+    if (!existing) {
+      await createClass(name, req.userData);
+      createdCount += 1;
+    } else if (req.userData.role === 'Teacher') {
+      await joinClass(req.userData, existing._id);
     }
-}
+  }
+  return res.json({
+    message: 'success',
+    allClasses: await allClassesOf(req.userData),
+    createdCount,
+  });
+});
 
-const addMultipleClasses = async (req, res) => {
-    try {
-        const schoolID = (req.userData.role == 'IT' || req.userData.role == 'Teacher') ? (req.userData.createdBy?._id || req.userData.createdBy || req.userData._id) : req.userData._id
-        const classNames = req.body.classNames || []
+const getAllClass = handle(async (req, res) => {
+  res.json({ message: 'success', allClasses: await allClassesOf(req.userData) });
+});
 
-        if (!Array.isArray(classNames) || classNames.length === 0) {
-            return res.json({ message: "No class names provided" })
-        }
+const updateClass = handle(async (req, res) => {
+  const name = String(req.body.class || '').trim();
+  if (!name) return res.json({ message: 'class is required' });
+  const updated = await classModel.findOneAndUpdate(
+    { $and: [{ _id: req.params.classID }, classesOf(req.userData)] },
+    { class: name },
+  );
+  if (!updated) return res.json(NOT_FOUND);
+  return res.json({ message: 'success', allClasses: await allClassesOf(req.userData) });
+});
 
-        const createdClasses = []
-        const uniqueClassNames = [...new Set(classNames.map(c => typeof c === 'string' ? c.trim() : '').filter(Boolean))]
+const removeClass = handle(async (req, res) => {
+  const { classID } = req.params;
+  const removed = await classModel.findOneAndDelete({
+    $and: [{ _id: classID }, classesOf(req.userData)],
+  });
+  if (!removed) return res.json(NOT_FOUND);
+  await userModel.updateMany({ classList: classID }, { $pull: { classList: classID } });
+  await userModel.updateMany({ class: classID }, { $unset: { class: 1 } });
+  return res.json({ message: 'success', allClasses: await allClassesOf(req.userData) });
+});
 
-        for (let className of uniqueClassNames) {
-            const existingClass = await classModel.findOne({ class: className, school: schoolID })
-            if (existingClass) {
-                if (req.userData.role === 'Teacher') {
-                    await classModel.findByIdAndUpdate(existingClass._id, { $addToSet: { teachers: req.userData._id } })
-                    await userModel.findByIdAndUpdate(req.userData._id, { $addToSet: { classList: existingClass._id } })
-                }
-                continue
-            }
+/** The students of one class. */
+const getStudent = handle(async (req, res) => {
+  const { classID } = req.params;
+  const isOwn = await classModel.exists({ $and: [{ _id: classID }, classesOf(req.userData)] });
+  if (!isOwn) return res.json(NOT_FOUND);
+  const allStudent = await userModel
+    .find({ role: 'Student', $or: [{ class: classID }, { classList: classID }] })
+    .select('userName email');
+  if (allStudent.length === 0) return res.json({ message: 'There are no any student yet.' });
+  return res.json({ message: 'success', allStudent });
+});
 
-            const classBody = { class: className, school: schoolID }
-            if (req.userData.role == 'Teacher') {
-                classBody.teachers = [req.userData._id]
-            }
-
-            const addClassObj = new classModel(classBody)
-            await addClassObj.save()
-            createdClasses.push(addClassObj)
-
-            if (req.userData.role == 'Teacher') {
-                await userModel.findByIdAndUpdate(req.userData._id, { $addToSet: { classList: addClassObj._id } })
-            }
-
-            try {
-                const hashPassword = await bcrypt.hash('1234', parseInt(process.env.SALTROUNDS) || 10)
-                let studentUserName = addClassObj.class.trim()
-                if (studentUserName.length < 3) {
-                    studentUserName = `Class ${studentUserName}`
-                }
-                if (studentUserName.length > 45) {
-                    studentUserName = studentUserName.substring(0, 45)
-                }
-
-                const cleanEmailPrefix = addClassObj.class.replace(/[^\w]/g, '') || `class${addClassObj._id}`
-                const studentData = {
-                    userName: studentUserName,
-                    email: `${cleanEmailPrefix}_${addClassObj._id}@student.com`,
-                    password: hashPassword,
-                    role: 'Student',
-                    class: addClassObj._id,
-                    verify: true,
-                    disable: false,
-                    createdBy: schoolID
-                };
-                if (req.userData.role === 'Teacher') {
-                    studentData.teacher = req.userData._id;
-                }
-                const newStudent = new userModel(studentData)
-                await newStudent.save()
-            } catch (studentErr) {
-                console.error("Failed to auto-create student for class:", studentErr)
-            }
-        }
-
-        let allClasses
-        if (req.userData.role == 'Teacher') {
-            allClasses = await classModel.find({ school: schoolID, teachers: req.userData._id }).populate({ path: 'teachers', select: 'userName' })
-        } else {
-            allClasses = await classModel.find({ school: schoolID }).populate({ path: 'teachers', select: 'userName' })
-        }
-        res.json({ message: "success", allClasses, createdCount: createdClasses.length })
-    } catch (error) {
-        res.status(502).json({ message: error.message })
-    }
-}
-
-const getAllClass = async (req, res) => {
-    try {
-        const schoolID = (req.userData.role == 'IT' || req.userData.role == 'Teacher') ? (req.userData.createdBy?._id || req.userData.createdBy) : req.userData._id
-        let allClasses
-        if (req.userData.role == 'Teacher') {
-            const teacherDoc = await userModel.findById(req.userData._id).select('classList');
-            const teacherClassIds = (teacherDoc?.classList || []);
-            allClasses = await classModel.find({
-                school: schoolID,
-                $or: [
-                    { teachers: req.userData._id },
-                    { _id: { $in: teacherClassIds } }
-                ]
-            }).populate({ path: 'teachers', select: 'userName' })
-        } else {
-            allClasses = await classModel.find({ school: schoolID }).populate({ path: 'teachers', select: 'userName' })
-        }
-        res.json({ message: "success", allClasses })
-    } catch (error) {
-        res.status(502).json({ message: error.message })
-    }
-}
-
-const updateClass = async (req, res) => {
-    try {
-        const { classID } = req.params
-        const schoolID = (req.userData.role == 'IT' || req.userData.role == 'Teacher') ? (req.userData.createdBy?._id || req.userData.createdBy) : req.userData._id
-        const findClass = await classModel.findById(classID)
-        if (findClass) {
-            const teacherDoc = req.userData.role == 'Teacher' ? await userModel.findById(req.userData._id).select('classList') : null;
-            const isTeacherOfClass = findClass.teachers?.some(t => t.toString() === req.userData._id.toString()) ||
-                teacherDoc?.classList?.some(c => c.toString() === classID.toString());
-
-            if (req.userData.role == 'Teacher' && !isTeacherOfClass) {
-                return res.json({ message: "You do not have access to modify this class" })
-            }
-            const updateClass = await classModel.findByIdAndUpdate(classID, req.body)
-            if (updateClass) {
-                let allClasses
-                if (req.userData.role == 'Teacher') {
-                    const tDoc = await userModel.findById(req.userData._id).select('classList');
-                    allClasses = await classModel.find({
-                        school: schoolID,
-                        $or: [
-                            { teachers: req.userData._id },
-                            { _id: { $in: tDoc?.classList || [] } }
-                        ]
-                    }).populate({ path: 'teachers', select: 'userName' })
-                } else {
-                    allClasses = await classModel.find({ school: schoolID }).populate({ path: 'teachers', select: 'userName' })
-                }
-                res.json({ message: "success", allClasses })
-            } else {
-                res.json({ message: "an error is happend" })
-            }
-        } else {
-            res.json({ message: "There is no class with this id" })
-        }
-    } catch (error) {
-        res.status(502).json({ message: error.message })
-    }
-}
-
-const removeClass = async (req, res) => {
-    try {
-        const { classID } = req.params
-        const schoolID = (req.userData.role == 'IT' || req.userData.role == 'Teacher') ? (req.userData.createdBy?._id || req.userData.createdBy) : req.userData._id
-        const findClass = await classModel.findById(classID)
-        if (findClass) {
-            const teacherDoc = req.userData.role == 'Teacher' ? await userModel.findById(req.userData._id).select('classList') : null;
-            const isTeacherOfClass = findClass.teachers?.some(t => t.toString() === req.userData._id.toString()) ||
-                teacherDoc?.classList?.some(c => c.toString() === classID.toString());
-
-            if (req.userData.role == 'Teacher' && !isTeacherOfClass) {
-                return res.json({ message: "You do not have access to remove this class" })
-            }
-            const removeClass = await classModel.findByIdAndDelete(classID)
-            if (removeClass) {
-                await userModel.updateMany({ classList: classID }, { $pull: { classList: classID } })
-                await userModel.updateMany({ class: classID }, { $unset: { class: 1 } })
-                let allClasses
-                if (req.userData.role == 'Teacher') {
-                    const tDoc = await userModel.findById(req.userData._id).select('classList');
-                    allClasses = await classModel.find({
-                        school: schoolID,
-                        $or: [
-                            { teachers: req.userData._id },
-                            { _id: { $in: tDoc?.classList || [] } }
-                        ]
-                    }).populate({ path: 'teachers', select: 'userName' })
-                } else {
-                    allClasses = await classModel.find({ school: schoolID }).populate({ path: 'teachers', select: 'userName' })
-                }
-                res.json({ message: "success", allClasses })
-            } else {
-                res.json({ message: "an error is happend" })
-            }
-        } else {
-            res.json({ message: "There is no class with this id" })
-        }
-    } catch (error) {
-        res.status(502).json({ message: error.message })
-    }
-}
-
-const getStudent = async (req, res) => {
-    try {
-        const { classID } = req.params
-        const schoolID = (req.userData.role == 'IT' || req.userData.role == 'Teacher') ? (req.userData.createdBy?._id || req.userData.createdBy) : req.userData._id
-        const findClass = await classModel.findById(classID)
-        if (findClass) {
-            const teacherDoc = req.userData.role == 'Teacher' ? await userModel.findById(req.userData._id).select('classList') : null;
-            const isTeacherOfClass = findClass.teachers?.some(t => t.toString() === req.userData._id.toString()) ||
-                teacherDoc?.classList?.some(c => c.toString() === classID.toString());
-
-            if (req.userData.role == 'Teacher' && !isTeacherOfClass) {
-                return res.json({ message: "You do not have access to view this class's students" })
-            }
-            const query = {
-                role: 'Student',
-                $or: [
-                    { class: classID },
-                    { classList: classID }
-                ]
-            }
-            const allStudent = await userModel.find(query).select('userName email')
-            if (allStudent.length != 0) {
-                res.json({ message: "success", allStudent })
-            } else {
-                res.json({ message: "There are no any student yet." })
-            }
-        } else {
-            res.json({ message: "There is no class with this id" })
-        }
-    } catch (error) {
-        res.status(502).json({ message: error.message })
-    }
-}
-
-module.exports = { addClass, getAllClass, updateClass, removeClass, getStudent, addMultipleClasses }
+module.exports = {
+  addClass,
+  addMultipleClasses,
+  getAllClass,
+  updateClass,
+  removeClass,
+  getStudent,
+};
