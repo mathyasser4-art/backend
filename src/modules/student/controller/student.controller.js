@@ -9,48 +9,7 @@ const cloudinary = require("cloudinary").v2;
 cloudinaryConfig()
 const bcrypt = require('bcryptjs');
 const { shuffleAndBalanceMCQ } = require('../../../services/mcqShuffle.service');
-
-// Helper to find all students belonging to a teacher either directly or via assigned classes
-const getTeacherStudentQuery = async (teacherID, schoolID) => {
-    const teacherDoc = await userModel.findById(teacherID).select('classList');
-    const teacherClassIds = (teacherDoc?.classList || []).map(id => id.toString());
-
-    const classesWithTeacher = await classModel.find({
-        $or: [
-            { teachers: teacherID },
-            { _id: { $in: teacherDoc?.classList || [] } }
-        ]
-    }).select('_id');
-
-    classesWithTeacher.forEach(c => {
-        const cStr = c._id.toString();
-        if (!teacherClassIds.includes(cStr)) {
-            teacherClassIds.push(cStr);
-        }
-    });
-
-    const classObjectIds = teacherClassIds.map(id => new mongoose.Types.ObjectId(id));
-
-    const orClauses = [
-        { teacher: teacherID },
-        { teacherList: teacherID },
-        { class: { $in: classObjectIds } },
-        { classList: { $in: classObjectIds } }
-    ];
-
-    if (schoolID) {
-        orClauses.forEach(clause => {
-            if (clause.teacher || clause.teacherList) {
-                clause.createdBy = schoolID;
-            }
-        });
-    }
-
-    return {
-        role: "Student",
-        $or: orClauses
-    };
-};
+const { getTeacherStudentQuery } = require('../../../services/roster.service');
 
 const getStudent = async (req, res) => {
     try {
