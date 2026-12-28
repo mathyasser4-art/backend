@@ -38,7 +38,9 @@ const somethingChanged = (competitionId) => {
 const stateOf = async (competitionId) => {
   const competition = await competitionModel
     .findById(competitionId)
-    .select('status endedAt participants.student participants.finishedAt participants.totalAnswered')
+    .select(
+      'status endedAt participants.student participants.finishedAt participants.totalAnswered',
+    )
     .lean();
   if (!competition || competition.status !== 'active') return 'over';
   if (competition.endedAt) return 'done';

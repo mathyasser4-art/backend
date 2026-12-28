@@ -20,14 +20,14 @@ npm run dev               # restarts by itself when a file changes
 The server listens on the `PORT` from `.env`. `GET /health` answers `healthy` once it has reached
 the database.
 
-| Command             | What it does                                                    |
-| ------------------- | --------------------------------------------------------------- |
-| `npm start`         | Starts the server, as in production                             |
-| `npm run dev`       | The same, with a restart after every change                     |
-| `npm test`          | Runs all tests, needs a MongoDB (see "Tests")                   |
-| `npm run lint`      | Checks the code with ESLint and Prettier                        |
-| `npm run format`    | Formats the code                                                |
-| `npm run seed:demo` | Fills a local database with demo accounts, password `demo1234`  |
+| Command             | What it does                                                                |
+| ------------------- | --------------------------------------------------------------------------- |
+| `npm start`         | Starts the server, as in production                                         |
+| `npm run dev`       | The same, with a restart after every change                                 |
+| `npm test`          | Runs all tests, needs a MongoDB (see "Tests")                               |
+| `npm run lint`      | Checks the code with ESLint and Prettier                                    |
+| `npm run format`    | Formats the code                                                            |
+| `npm run seed:demo` | Fills a local database with demo accounts, password `demo1234`              |
 | `npm run account`   | Looks after single accounts, see [`scripts/account.js`](scripts/account.js) |
 
 ## Settings
@@ -35,17 +35,17 @@ the database.
 All settings come from the environment; [`.env.example`](.env.example) lists every one of them.
 Passwords and keys never belong into the code.
 
-| Setting                                     | Needed | Meaning                                                            |
-| ------------------------------------------- | ------ | ------------------------------------------------------------------ |
-| `MONGO_CONNECTION_STRING`                   | yes    | Full address of the database, with user, password and database name |
-| `TOKEN_SECRET_KEY`                          | yes    | Secret that signs the login tokens. Changing it logs everybody out |
-| `AUTH_SECRET_KEY`                           | yes    | Word the website sends in front of the token                       |
-| `PORT`                                      |        | Port to listen on, 3000 if it is missing                           |
-| `SALTROUNDS`                                |        | Strength of the password encryption, 10 if it is missing           |
-| `ADMIN_VIP_PIN`                             |        | PIN of the account manager (`/vip`). Closed without it             |
-| `CLOUDNAME`, `CLOUDAPIKEY`, `CLOUDAPISECRET` |        | Cloudinary, for pictures in questions                              |
-| `SENDEREMAIL`, `PASSWORD`                   |        | Mail account for verification and password codes                   |
-| `PUSHER_*`                                  |        | Only for old app versions that do not use the live connection yet  |
+| Setting                                      | Needed | Meaning                                                             |
+| -------------------------------------------- | ------ | ------------------------------------------------------------------- |
+| `MONGO_CONNECTION_STRING`                    | yes    | Full address of the database, with user, password and database name |
+| `TOKEN_SECRET_KEY`                           | yes    | Secret that signs the login tokens. Changing it logs everybody out  |
+| `AUTH_SECRET_KEY`                            | yes    | Word the website sends in front of the token                        |
+| `PORT`                                       |        | Port to listen on, 3000 if it is missing                            |
+| `SALTROUNDS`                                 |        | Strength of the password encryption, 10 if it is missing            |
+| `ADMIN_VIP_PIN`                              |        | PIN of the account manager (`/vip`). Closed without it              |
+| `CLOUDNAME`, `CLOUDAPIKEY`, `CLOUDAPISECRET` |        | Cloudinary, for pictures in questions                               |
+| `SENDEREMAIL`, `PASSWORD`                    |        | Mail account for verification and password codes                    |
+| `PUSHER_*`                                   |        | Only for old app versions that do not use the live connection yet   |
 
 The server does not start without the three needed settings, and says which one is missing.
 
@@ -68,16 +68,16 @@ test/                     tests
 
 ## Live competitions
 
-| File in `src/modules/competition` | Responsible for                                              |
-| --------------------------------- | ------------------------------------------------------------ |
-| `competition.routes.js`           | Addresses, and who may use them                              |
-| `competition.service.js`          | Creating, joining, starting, answering, ending               |
-| `rules.js`, `timing.js`           | Limits, lengths, lobby and countdown times                   |
-| `questions.js`, `grading.js`      | The order each player sees, and checking the answers         |
-| `ranking.js`, `finalize.js`       | Places, coins, and fixing the result exactly once            |
-| `scheduler.js`                    | Ends competitions on time, also after a restart              |
-| `presenter.js`                    | What hosts and players are allowed to see at each moment     |
-| `invitations.js`, `presence.js`   | Who is invited, and who is connected right now               |
+| File in `src/modules/competition` | Responsible for                                          |
+| --------------------------------- | -------------------------------------------------------- |
+| `competition.routes.js`           | Addresses, and who may use them                          |
+| `competition.service.js`          | Creating, joining, starting, answering, ending           |
+| `rules.js`, `timing.js`           | Limits, lengths, lobby and countdown times               |
+| `questions.js`, `grading.js`      | The order each player sees, and checking the answers     |
+| `ranking.js`, `finalize.js`       | Places, coins, and fixing the result exactly once        |
+| `scheduler.js`                    | Ends competitions on time, also after a restart          |
+| `presenter.js`                    | What hosts and players are allowed to see at each moment |
+| `invitations.js`, `presence.js`   | Who is invited, and who is connected right now           |
 
 What always holds:
 
@@ -92,13 +92,13 @@ What always holds:
 
 Browsers open one WebSocket at `/live`. Messages are small JSON objects:
 
-| From the browser                 | Meaning                                                                   |
-| -------------------------------- | ------------------------------------------------------------------------- |
-| `{ t: 'hello', token }`          | Who I am. The answer brings the time of the server                        |
-| `{ t: 'sub', ch }`               | Follow a channel, if this account may. `unsub` leaves it                  |
-| `{ t: 'pub', ch, ev, data }`     | Pass something on to the others in a game room                            |
-| `{ t: 'room', game }`            | Ask for a free room number for a game                                     |
-| `{ t: 'ping' }`                  | Still there? The answer brings the time of the server, to keep clocks even |
+| From the browser             | Meaning                                                                    |
+| ---------------------------- | -------------------------------------------------------------------------- |
+| `{ t: 'hello', token }`      | Who I am. The answer brings the time of the server                         |
+| `{ t: 'sub', ch }`           | Follow a channel, if this account may. `unsub` leaves it                   |
+| `{ t: 'pub', ch, ev, data }` | Pass something on to the others in a game room                             |
+| `{ t: 'room', game }`        | Ask for a free room number for a game                                      |
+| `{ t: 'ping' }`              | Still there? The answer brings the time of the server, to keep clocks even |
 
 The channels are `me` (invitations), `competition-<id>` (players), `competition-<id>-host` (the
 teacher's view) and game rooms such as `mathracer-<code>`. The details are in

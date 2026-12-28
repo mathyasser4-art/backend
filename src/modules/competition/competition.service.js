@@ -199,7 +199,8 @@ const status = async (competitionId, viewer) => {
       .lean(),
   );
 
-  const me = viewer && competition.participants.find((player) => sameId(player.student, viewer._id));
+  const me =
+    viewer && competition.participants.find((player) => sameId(player.student, viewer._id));
   if (me) markSeen(competitionId, viewer._id);
   return {
     status: competition.status,
@@ -617,12 +618,7 @@ const addTime = async (competitionId, host, seconds) => {
 };
 
 const finish = async (competitionId, host) => {
-  const competition = await loadAsHost(
-    competitionId,
-    host,
-    'force-end this competition',
-    '',
-  );
+  const competition = await loadAsHost(competitionId, host, 'force-end this competition', '');
   const isMine = competition.status !== 'finished' && (await finalize(competitionId));
   scheduler.unwatch(competitionId);
   return { alreadyFinished: !isMine, status: 'finished' };

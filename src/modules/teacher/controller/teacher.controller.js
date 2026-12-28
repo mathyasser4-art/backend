@@ -73,10 +73,7 @@ const deleteTeacher = handle(async (req, res) => {
   await removeAnswers({ assignment: { $in: homework } });
   await assignmentModel.deleteMany({ createdBy: teacher._id });
   await classModel.updateMany({ teachers: teacher._id }, { $pull: { teachers: teacher._id } });
-  await userModel.updateMany(
-    { teacherList: teacher._id },
-    { $pull: { teacherList: teacher._id } },
-  );
+  await userModel.updateMany({ teacherList: teacher._id }, { $pull: { teacherList: teacher._id } });
   return sendPage(req, res);
 });
 

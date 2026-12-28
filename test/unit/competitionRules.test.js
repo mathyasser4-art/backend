@@ -25,7 +25,9 @@ describe('marking', () => {
       ['2.5', '٢٫٥'],
       ['7', ' 7 '],
       ['Seven', 'seven'],
-    ].forEach(([expected, given]) => assert.ok(isSameAnswer(expected, given), `${expected} ${given}`));
+    ].forEach(([expected, given]) =>
+      assert.ok(isSameAnswer(expected, given), `${expected} ${given}`),
+    );
   });
 
   it('does not accept anything else', () => {
@@ -37,7 +39,9 @@ describe('marking', () => {
       ['12', '1 3'],
       ['1000', '1,00'],
       ['', ''],
-    ].forEach(([expected, given]) => assert.ok(!isSameAnswer(expected, given), `${expected} ${given}`));
+    ].forEach(([expected, given]) =>
+      assert.ok(!isSameAnswer(expected, given), `${expected} ${given}`),
+    );
   });
 
   it('knows every question type', () => {
@@ -92,7 +96,11 @@ describe('ranking', () => {
   });
 
   it('never leaves the order to chance', () => {
-    const twins = Array.from({ length: 6 }, (_, i) => ({ name: i, score: 1, joinedAt: at(10 - i) }));
+    const twins = Array.from({ length: 6 }, (_, i) => ({
+      name: i,
+      score: 1,
+      joinedAt: at(10 - i),
+    }));
     assert.deepEqual(order(...twins), [5, 4, 3, 2, 1, 0]);
   });
 });
@@ -174,7 +182,10 @@ describe('repeatable randomness', () => {
     const once = shuffled(list, seededRandom('a'));
     assert.deepEqual(shuffled(list, seededRandom('a')), once);
     assert.notDeepEqual(shuffled(list, seededRandom('b')), once);
-    assert.deepEqual([...once].sort((a, b) => a - b), list);
+    assert.deepEqual(
+      [...once].sort((a, b) => a - b),
+      list,
+    );
   });
 
   it('is spread evenly', () => {

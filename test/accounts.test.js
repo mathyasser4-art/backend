@@ -28,7 +28,12 @@ describe('login', () => {
 
   it('works with name, e-mail in any case, and phone', async () => {
     const { user } = await createUser('Student', { phone: '01012345678' });
-    for (const way of [user.userName, user.email.toUpperCase(), '0101 234 5678', ` ${user.email} `]) {
+    for (const way of [
+      user.userName,
+      user.email.toUpperCase(),
+      '0101 234 5678',
+      ` ${user.email} `,
+    ]) {
       assert.equal((await login(way, PASSWORD)).message, 'success', way);
     }
   });
@@ -45,7 +50,10 @@ describe('login', () => {
   it('copes with accounts without a password and with odd input', async () => {
     const { user } = await createUser('Student', { password: undefined });
     assert.equal((await login(user.email, 'x')).message, 'Incorrect username or password');
-    assert.equal((await login({ $ne: null }, { $ne: null })).message, 'Incorrect username or password');
+    assert.equal(
+      (await login({ $ne: null }, { $ne: null })).message,
+      'Incorrect username or password',
+    );
   });
 });
 
@@ -166,7 +174,7 @@ describe('coins', () => {
 });
 
 describe('visitors', () => {
-  it("are shown to the own school only", async () => {
+  it('are shown to the own school only', async () => {
     const mine = await createClass(1);
     const other = await createClass(1);
     for (const { students, school } of [mine, other]) {
@@ -180,18 +188,28 @@ describe('visitors', () => {
     }
     assert.notEqual((await api.get('/live-stats')).success, true, 'without login');
     const seen = await api.get('/live-stats', as(mine.school));
-    assert.deepEqual(seen.users.map((user) => user.userId), [mine.students[0].id]);
+    assert.deepEqual(
+      seen.users.map((user) => user.userId),
+      [mine.students[0].id],
+    );
     const history = await api.get('/historical-stats', as(mine.teacher));
-    assert.deepEqual(history.users.map((user) => user.userId), [mine.students[0].id]);
+    assert.deepEqual(
+      history.users.map((user) => user.userId),
+      [mine.students[0].id],
+    );
     assert.equal((await api.get('/live-stats', as(mine.students[0]))).users.length, 0);
   });
 });
 
 describe('homework', () => {
-  it("can not be changed or deleted by another teacher", async () => {
+  it('can not be changed or deleted by another teacher', async () => {
     const mine = await createClass(1);
     const other = await createClass(0);
-    await api.post('/assignment/createAssignment', { title: 'HW', questions: [] }, as(mine.teacher));
+    await api.post(
+      '/assignment/createAssignment',
+      { title: 'HW', questions: [] },
+      as(mine.teacher),
+    );
     const [homework] = (await api.get('/teacher/getAssignment', as(mine.teacher))).allAssignment;
     const path = `Assignment/${homework._id}`;
     await api.put(`/assignment/update${path}`, { title: 'stolen' }, as(other.teacher));
@@ -208,7 +226,8 @@ describe('a question with a picture', () => {
   const send = async (user, fields, file) => {
     const form = new FormData();
     Object.entries(fields).forEach(([name, value]) => form.append(name, value));
-    if (file) form.append('image', new Blob(['not really a picture'], { type: file.type }), file.name);
+    if (file)
+      form.append('image', new Blob(['not really a picture'], { type: file.type }), file.name);
     const response = await fetch(`${api.url}/question/addQuestion`, {
       method: 'POST',
       headers: { authrization: `prefix${user.token}` },

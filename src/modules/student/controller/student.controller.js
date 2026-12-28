@@ -32,10 +32,7 @@ const sendPage = async (req, res, { isAll = false, size = PAGE_SIZE } = {}) => {
     .select('userName email class')
     .populate({ path: 'class', select: 'class' });
   if (!isAll) list.skip(skipFor(req.params.pageNumber, size)).limit(size);
-  const [allStudent, numberOfStudent] = await Promise.all([
-    list,
-    userModel.countDocuments(query),
-  ]);
+  const [allStudent, numberOfStudent] = await Promise.all([list, userModel.countDocuments(query)]);
   res.json({
     message: 'success',
     allStudent,
@@ -137,176 +134,216 @@ const search = handle(async (req, res) => {
 });
 
 const getClass = async (req, res) => {
-    try {
-        const studentID = req.userData._id
-        const findStudent = await userModel.findById(studentID).select('class classList teacher teacherList').populate([
-            {
-                path: 'class',
-                select: 'class teachers',
-                populate: {
-                    path: 'teachers',
-                    select: 'userName subject',
-                    populate: {
-                        path: 'subject',
-                        select: 'schoolSubjectName',
-                    }
-                }
+  try {
+    const studentID = req.userData._id;
+    const findStudent = await userModel
+      .findById(studentID)
+      .select('class classList teacher teacherList')
+      .populate([
+        {
+          path: 'class',
+          select: 'class teachers',
+          populate: {
+            path: 'teachers',
+            select: 'userName subject',
+            populate: {
+              path: 'subject',
+              select: 'schoolSubjectName',
             },
-            {
-                path: 'teacher',
-                select: 'userName subject',
-                populate: {
-                    path: 'subject',
-                    select: 'schoolSubjectName'
-                }
-            },
-            {
-                path: 'teacherList',
-                select: 'userName subject',
-                populate: {
-                    path: 'subject',
-                    select: 'schoolSubjectName'
-                }
-            }
-        ])
-        if (findStudent) {
-            const teachersList = [...(findStudent.class?.teachers || [])];
-            if (findStudent.teacher && !teachersList.some(t => (t._id || t).toString() === (findStudent.teacher._id || findStudent.teacher).toString())) {
-                teachersList.push(findStudent.teacher);
-            }
-            if (findStudent.teacherList && Array.isArray(findStudent.teacherList)) {
-                findStudent.teacherList.forEach(t => {
-                    if (t && !teachersList.some(existing => (existing._id || existing).toString() === (t._id || t).toString())) {
-                        teachersList.push(t);
-                    }
-                });
-            }
+          },
+        },
+        {
+          path: 'teacher',
+          select: 'userName subject',
+          populate: {
+            path: 'subject',
+            select: 'schoolSubjectName',
+          },
+        },
+        {
+          path: 'teacherList',
+          select: 'userName subject',
+          populate: {
+            path: 'subject',
+            select: 'schoolSubjectName',
+          },
+        },
+      ]);
+    if (findStudent) {
+      const teachersList = [...(findStudent.class?.teachers || [])];
+      if (
+        findStudent.teacher &&
+        !teachersList.some(
+          (t) =>
+            (t._id || t).toString() === (findStudent.teacher._id || findStudent.teacher).toString(),
+        )
+      ) {
+        teachersList.push(findStudent.teacher);
+      }
+      if (findStudent.teacherList && Array.isArray(findStudent.teacherList)) {
+        findStudent.teacherList.forEach((t) => {
+          if (
+            t &&
+            !teachersList.some(
+              (existing) => (existing._id || existing).toString() === (t._id || t).toString(),
+            )
+          ) {
+            teachersList.push(t);
+          }
+        });
+      }
 
-            const studentDataObj = findStudent.toObject ? findStudent.toObject() : { ...findStudent };
-            if (studentDataObj.class) {
-                studentDataObj.class.teachers = teachersList;
-            }
-            res.json({ message: 'success', studentData: studentDataObj })
-        } else {
-            res.json({ message: 'There are no student available with this id' })
-        }
-    } catch (error) {
-        res.status(502).json({ message: error.message })
+      const studentDataObj = findStudent.toObject ? findStudent.toObject() : { ...findStudent };
+      if (studentDataObj.class) {
+        studentDataObj.class.teachers = teachersList;
+      }
+      res.json({ message: 'success', studentData: studentDataObj });
+    } else {
+      res.json({ message: 'There are no student available with this id' });
     }
-}
+  } catch (error) {
+    res.status(502).json({ message: error.message });
+  }
+};
 
 const getAssignment = async (req, res) => {
-    try {
-        const studentID = req.userData._id
-        const { teacherID } = req.params
-        const findStudent = await userModel.findById(studentID).select('class')
-        if (findStudent) {
-            const getAssignment = await assignmentModel.find({ createdBy: teacherID }).select('-questions').sort({ _id: -1 })
-            if (getAssignment.length > 0) {
-                const allAssignment = []
-                for (let index = 0; index < getAssignment.length; index++) {
-                    const element = getAssignment[index];
-                    if (element.classes.includes(findStudent.class)) {
-                        // Check if this student has a completed answer for this assignment
-                        const completedAnswer = await answerModel.findOne({
-                            solveBy: studentID,
-                            assignment: element._id,
-                            total: { $exists: true, $ne: null }
-                        }).select('total questionsNumber').lean()
+  try {
+    const studentID = req.userData._id;
+    const { teacherID } = req.params;
+    const findStudent = await userModel.findById(studentID).select('class');
+    if (findStudent) {
+      const getAssignment = await assignmentModel
+        .find({ createdBy: teacherID })
+        .select('-questions')
+        .sort({ _id: -1 });
+      if (getAssignment.length > 0) {
+        const allAssignment = [];
+        for (let index = 0; index < getAssignment.length; index++) {
+          const element = getAssignment[index];
+          if (element.classes.includes(findStudent.class)) {
+            // Check if this student has a completed answer for this assignment
+            const completedAnswer = await answerModel
+              .findOne({
+                solveBy: studentID,
+                assignment: element._id,
+                total: { $exists: true, $ne: null },
+              })
+              .select('total questionsNumber')
+              .lean();
 
-                        const assignmentObj = element.toObject()
-                        assignmentObj.isCompleted = !!completedAnswer
-                        if (completedAnswer) {
-                            assignmentObj.resultScore = completedAnswer.total
-                            assignmentObj.resultTotal = completedAnswer.questionsNumber
-                        }
-                        allAssignment.push(assignmentObj)
-                    }
-                }
-                res.json({ message: 'success', allAssignment })
-            } else {
-                res.json({ message: 'There are no assignment available now' })
+            const assignmentObj = element.toObject();
+            assignmentObj.isCompleted = !!completedAnswer;
+            if (completedAnswer) {
+              assignmentObj.resultScore = completedAnswer.total;
+              assignmentObj.resultTotal = completedAnswer.questionsNumber;
             }
-        } else {
-            res.json({ message: 'There are no student available with this id' })
+            allAssignment.push(assignmentObj);
+          }
         }
-    } catch (error) {
-        res.status(502).json({ message: error.message })
+        res.json({ message: 'success', allAssignment });
+      } else {
+        res.json({ message: 'There are no assignment available now' });
+      }
+    } else {
+      res.json({ message: 'There are no student available with this id' });
     }
-}
+  } catch (error) {
+    res.status(502).json({ message: error.message });
+  }
+};
 
 const sanitizeAssignmentQuestions = (assignmentObj) => {
-    if (assignmentObj && Array.isArray(assignmentObj.questions)) {
-        assignmentObj.questions = shuffleAndBalanceMCQ(assignmentObj.questions, { sanitize: true });
-    }
-    return assignmentObj;
+  if (assignmentObj && Array.isArray(assignmentObj.questions)) {
+    assignmentObj.questions = shuffleAndBalanceMCQ(assignmentObj.questions, { sanitize: true });
+  }
+  return assignmentObj;
 };
 
 const getAssignmentDetails = async (req, res) => {
-    try {
-        const { assignmentID } = req.params
-        const studentID = req.userData._id
-        let assignment = await assignmentModel.findById(assignmentID).select('-classes -createdBy').populate({ path: 'questions', select: '-questionPicID -wrongAnswerID -chapter' })
-        if (assignment) {
-            const findStudent = assignment.students?.find(e => String(e.solveBy) === String(studentID))
-            if (findStudent) {
-                if (findStudent.attempts >= assignment.attemptsNumber) {
-                    res.json({ message: "Oops!!You can't open this assignment, your number of attempts has expired." })
-                } else {
-                    const findIndex = assignment.students?.findIndex(object => String(object.solveBy) === String(studentID))
-                    const currentAttemptNumber = findStudent.attempts + 1
-                    assignment.students[findIndex].attempts = currentAttemptNumber
-                    await assignment.save()
-                    
-                    // Find answer for current attempt (not previous attempts)
-                    const findAnswer = await answerModel.findOne({ 
-                        solveBy: studentID, 
-                        assignment: assignmentID,
-                        attemptNumber: currentAttemptNumber
-                    }).select('questions')
-                    
-                    assignment = assignment.toObject();
-                    assignment = sanitizeAssignmentQuestions(assignment);
-                    
-                    // Include attempt information in response
-                    assignment.currentAttempt = currentAttemptNumber;
-                    assignment.totalAttempts = assignment.attemptsNumber;
-                    assignment.remainingAttempts = assignment.attemptsNumber - currentAttemptNumber;
-                    
-                    // Only pre-fill answers if this attempt already has saved answers
-                    if (findAnswer) {
-                        assignment.questions.forEach(question => {
-                            const answerObj = findAnswer?.questions.find(e => e.question.toString() === question._id.toString());
-                            if (answerObj && answerObj.firstAnswer !== undefined) {
-                                question.questionAnswer = answerObj.firstAnswer;
-                            }
-                        });
-                    }
-                    
-                    res.json({ message: "success", assignment })
-                }
-            } else {
-                const newStudent = {}
-                newStudent.attempts = 1
-                newStudent.solveBy = studentID
-                assignment.students.push(newStudent)
-                await assignment.save()
-                
-                assignment = assignment.toObject();
-                assignment = sanitizeAssignmentQuestions(assignment);
-                assignment.currentAttempt = 1;
-                assignment.totalAttempts = assignment.attemptsNumber;
-                assignment.remainingAttempts = assignment.attemptsNumber - 1;
-                
-                res.json({ message: "success", assignment })
-            }
+  try {
+    const { assignmentID } = req.params;
+    const studentID = req.userData._id;
+    let assignment = await assignmentModel
+      .findById(assignmentID)
+      .select('-classes -createdBy')
+      .populate({ path: 'questions', select: '-questionPicID -wrongAnswerID -chapter' });
+    if (assignment) {
+      const findStudent = assignment.students?.find((e) => String(e.solveBy) === String(studentID));
+      if (findStudent) {
+        if (findStudent.attempts >= assignment.attemptsNumber) {
+          res.json({
+            message: "Oops!!You can't open this assignment, your number of attempts has expired.",
+          });
         } else {
-            res.json({ message: "There is no any assignment yet." })
+          const findIndex = assignment.students?.findIndex(
+            (object) => String(object.solveBy) === String(studentID),
+          );
+          const currentAttemptNumber = findStudent.attempts + 1;
+          assignment.students[findIndex].attempts = currentAttemptNumber;
+          await assignment.save();
+
+          // Find answer for current attempt (not previous attempts)
+          const findAnswer = await answerModel
+            .findOne({
+              solveBy: studentID,
+              assignment: assignmentID,
+              attemptNumber: currentAttemptNumber,
+            })
+            .select('questions');
+
+          assignment = assignment.toObject();
+          assignment = sanitizeAssignmentQuestions(assignment);
+
+          // Include attempt information in response
+          assignment.currentAttempt = currentAttemptNumber;
+          assignment.totalAttempts = assignment.attemptsNumber;
+          assignment.remainingAttempts = assignment.attemptsNumber - currentAttemptNumber;
+
+          // Only pre-fill answers if this attempt already has saved answers
+          if (findAnswer) {
+            assignment.questions.forEach((question) => {
+              const answerObj = findAnswer?.questions.find(
+                (e) => e.question.toString() === question._id.toString(),
+              );
+              if (answerObj && answerObj.firstAnswer !== undefined) {
+                question.questionAnswer = answerObj.firstAnswer;
+              }
+            });
+          }
+
+          res.json({ message: 'success', assignment });
         }
-    } catch (error) {
-        res.status(502).json({ message: error.message })
+      } else {
+        const newStudent = {};
+        newStudent.attempts = 1;
+        newStudent.solveBy = studentID;
+        assignment.students.push(newStudent);
+        await assignment.save();
+
+        assignment = assignment.toObject();
+        assignment = sanitizeAssignmentQuestions(assignment);
+        assignment.currentAttempt = 1;
+        assignment.totalAttempts = assignment.attemptsNumber;
+        assignment.remainingAttempts = assignment.attemptsNumber - 1;
+
+        res.json({ message: 'success', assignment });
+      }
+    } else {
+      res.json({ message: 'There is no any assignment yet.' });
     }
-}
+  } catch (error) {
+    res.status(502).json({ message: error.message });
+  }
+};
 
-
-module.exports = { addStudent, getStudent, updateStudent, deleteStudent, removeStudentFromClass, search, getClass, getAssignment, getAssignmentDetails }
+module.exports = {
+  addStudent,
+  getStudent,
+  updateStudent,
+  deleteStudent,
+  removeStudentFromClass,
+  search,
+  getClass,
+  getAssignment,
+  getAssignmentDetails,
+};

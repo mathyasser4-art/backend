@@ -106,7 +106,9 @@ const createCurriculum = async () => {
     await createChapter(unit, 'Speed round', many(20, 6));
     await createChapter(unit, 'Mixed challenge', [
       ...many(3, 30),
-      ...SPECIAL_QUESTIONS.filter((q) => (q.typeOfAnswer === 'Graph') === (make === chooseQuestion)),
+      ...SPECIAL_QUESTIONS.filter(
+        (q) => (q.typeOfAnswer === 'Graph') === (make === chooseQuestion),
+      ),
     ]);
   }
 };
@@ -159,7 +161,9 @@ const createPeople = async () => {
 
 const run = async () => {
   if (!isLocal(env.mongoUrl)) {
-    throw new Error('MONGO_CONNECTION_STRING is not a database on this computer. Nothing was changed.');
+    throw new Error(
+      'MONGO_CONNECTION_STRING is not a database on this computer. Nothing was changed.',
+    );
   }
   await mongoose.connect(env.mongoUrl);
   if (await User.exists({})) {

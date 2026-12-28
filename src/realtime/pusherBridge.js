@@ -7,7 +7,8 @@ const { env } = require('../config/env');
  * they ask the server every few seconds.
  */
 const { appId, key, secret, cluster } = env.pusher;
-const pusher = appId && key && secret ? new Pusher({ appId, key, secret, cluster, useTLS: true }) : null;
+const pusher =
+  appId && key && secret ? new Pusher({ appId, key, secret, cluster, useTLS: true }) : null;
 
 const MAX_PAYLOAD_BYTES = 10 * 1024;
 

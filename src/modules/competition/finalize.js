@@ -35,7 +35,8 @@ const results = (competition) => {
   const players = competition.participants.map((player, index) => ({
     ...player,
     index,
-    finishedAt: player.finishedAt && player.finishedAt < lastMoment ? player.finishedAt : lastMoment,
+    finishedAt:
+      player.finishedAt && player.finishedAt < lastMoment ? player.finishedAt : lastMoment,
   }));
 
   return rankPlayers(players).map((player, place) => ({
@@ -75,7 +76,10 @@ const payCoins = async (competitionId) => {
   const payments = competition.participants
     .filter((player) => player.student && player.coinsAwarded > 0)
     .map((player) => ({
-      updateOne: { filter: { _id: player.student }, update: { $inc: { coins: player.coinsAwarded } } },
+      updateOne: {
+        filter: { _id: player.student },
+        update: { $inc: { coins: player.coinsAwarded } },
+      },
     }));
   if (payments.length) await userModel.bulkWrite(payments);
 };

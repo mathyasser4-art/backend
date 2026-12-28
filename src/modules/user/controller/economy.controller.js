@@ -4,16 +4,16 @@ const userModel = require('../../../../DB/models/user.model');
 // Define available items in the shop and their prices
 const SHOP_ITEMS = {
   // Avatar Borders
-  'border_gold': { type: 'avatarBorder', price: 100, name: 'Gold Border' },
-  'border_neon': { type: 'avatarBorder', price: 250, name: 'Neon Glow Border' },
-  'border_fire': { type: 'avatarBorder', price: 500, name: 'Fire Border' },
+  border_gold: { type: 'avatarBorder', price: 100, name: 'Gold Border' },
+  border_neon: { type: 'avatarBorder', price: 250, name: 'Neon Glow Border' },
+  border_fire: { type: 'avatarBorder', price: 500, name: 'Fire Border' },
   // Car Skins
-  'car_red': { type: 'carSkin', price: 150, name: 'Red Racer', color: '#ef4444' },
-  'car_purple': { type: 'carSkin', price: 150, name: 'Purple Phantom', color: '#a855f7' },
-  'car_gold': { type: 'carSkin', price: 500, name: 'Golden Champion', color: '#fbbf24' },
+  car_red: { type: 'carSkin', price: 150, name: 'Red Racer', color: '#ef4444' },
+  car_purple: { type: 'carSkin', price: 150, name: 'Purple Phantom', color: '#a855f7' },
+  car_gold: { type: 'carSkin', price: 500, name: 'Golden Champion', color: '#fbbf24' },
   // Tank Skins
-  'tank_red': { type: 'tankSkin', price: 150, name: 'Red Destroyer', color: '#ef4444' },
-  'tank_gold': { type: 'tankSkin', price: 500, name: 'Golden Tank', color: '#fbbf24' }
+  tank_red: { type: 'tankSkin', price: 150, name: 'Red Destroyer', color: '#ef4444' },
+  tank_gold: { type: 'tankSkin', price: 500, name: 'Golden Tank', color: '#fbbf24' },
 };
 
 const getShopItems = async (req, res) => {
@@ -83,7 +83,12 @@ const equipItem = async (req, res) => {
     }
 
     await user.save();
-    res.json({ message: 'success', currentAvatarBorder: user.currentAvatarBorder, currentCarSkin: user.currentCarSkin, currentTankSkin: user.currentTankSkin });
+    res.json({
+      message: 'success',
+      currentAvatarBorder: user.currentAvatarBorder,
+      currentCarSkin: user.currentCarSkin,
+      currentTankSkin: user.currentTankSkin,
+    });
   } catch (error) {
     res.status(502).json({ message: error.message });
   }

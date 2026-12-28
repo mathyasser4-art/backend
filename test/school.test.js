@@ -263,7 +263,9 @@ describe('another school', () => {
     ];
     for (const [method, path, account] of attempts) {
       const options = account ? as(account) : {};
-      const answer = await (method === 'put' ? api.put(path, steal, options) : api[method](path, options));
+      const answer = await (method === 'put'
+        ? api.put(path, steal, options)
+        : api[method](path, options));
       assert.notEqual(answer.message, 'success', `${method} ${path}`);
     }
     assert.equal(JSON.stringify(await User.find({ createdBy: mine.school.id }).lean()), before);
@@ -314,7 +316,12 @@ describe('homework results', () => {
       totalPoints: 4,
       createdBy: teacher.id,
     });
-    await Answer.create({ assignment: homework._id, solveBy: pupil.id, total: 3, attemptNumber: 1 });
+    await Answer.create({
+      assignment: homework._id,
+      solveBy: pupil.id,
+      total: 3,
+      attemptNumber: 1,
+    });
     return String(homework._id);
   };
 

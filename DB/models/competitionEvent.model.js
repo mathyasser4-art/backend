@@ -1,41 +1,46 @@
 const mongoose = require('mongoose');
 
-const competitionEventSchema = new mongoose.Schema({
+const competitionEventSchema = new mongoose.Schema(
+  {
     title: {
-        type: String,
-        required: true,
-        trim: true
+      type: String,
+      required: true,
+      trim: true,
     },
     description: {
-        type: String,
-        default: ''
+      type: String,
+      default: '',
     },
     eventDate: {
-        type: Date
+      type: Date,
     },
     createdBy: {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: 'user',
-        required: true
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'user',
+      required: true,
     },
-    registrations: [{
+    registrations: [
+      {
         teacher: {
-            type: mongoose.Schema.Types.ObjectId,
-            ref: 'user',
-            required: true
+          type: mongoose.Schema.Types.ObjectId,
+          ref: 'user',
+          required: true,
         },
         student: {
-            type: mongoose.Schema.Types.ObjectId,
-            ref: 'user',
-            required: true
+          type: mongoose.Schema.Types.ObjectId,
+          ref: 'user',
+          required: true,
         },
         registeredAt: {
-            type: Date,
-            default: Date.now
-        }
-    }]
-}, {
-    timestamps: true
-});
+          type: Date,
+          default: Date.now,
+        },
+      },
+    ],
+  },
+  {
+    timestamps: true,
+  },
+);
 
 module.exports = mongoose.model('competitionEvent', competitionEventSchema);

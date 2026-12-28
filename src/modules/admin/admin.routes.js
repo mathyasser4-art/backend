@@ -1,6 +1,6 @@
-const adminRouter = require('express').Router()
-const login = require('./controller/admin.controller')
+const adminRouter = require('express').Router();
+const login = require('./controller/admin.controller');
 
-adminRouter.post('/admin/login', login)
+adminRouter.post('/admin/login', login);
 
-module.exports = adminRouter
+module.exports = adminRouter;

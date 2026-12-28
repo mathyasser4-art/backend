@@ -2,7 +2,10 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const userModel = require('../../../../DB/models/user.model');
 const { env } = require('../../../config/env');
-const { generateUniqueReferralCode, getUnlockDetails } = require('../../../services/referral.service');
+const {
+  generateUniqueReferralCode,
+  getUnlockDetails,
+} = require('../../../services/referral.service');
 const { checkAndApplyTopsorobanTrial } = require('../../../services/topsorobanTrial.service');
 
 const DAY_MS = 24 * 60 * 60 * 1000;

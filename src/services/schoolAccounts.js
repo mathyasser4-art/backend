@@ -84,7 +84,10 @@ const skipFor = (pageNumber, size = PAGE_SIZE) =>
   (Math.max(1, Number.parseInt(pageNumber, 10) || 1) - 1) * size;
 
 /** Makes a search text safe to look for, also when it contains signs like ( or *. */
-const contains = (text) => ({ $regex: String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' });
+const contains = (text) => ({
+  $regex: String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
+  $options: 'i',
+});
 
 module.exports = {
   PAGE_SIZE,

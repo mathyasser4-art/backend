@@ -46,31 +46,33 @@ const findUserByToken = async (token) => {
  * @param {boolean} checkDisabled      refuse disabled accounts
  * @param {boolean} checkSubscription  refuse accounts whose trial has ended
  */
-const requireRole = (
-  roles,
-  { checkDisabled = true, checkSubscription = false, disabledMessage = MESSAGES.forbidden } = {},
-) => async (req, res, next) => {
-  try {
-    const { token, problem } = readToken(req.headers.authrization);
-    if (problem) return res.json({ message: problem });
+const requireRole =
+  (
+    roles,
+    { checkDisabled = true, checkSubscription = false, disabledMessage = MESSAGES.forbidden } = {},
+  ) =>
+  async (req, res, next) => {
+    try {
+      const { token, problem } = readToken(req.headers.authrization);
+      if (problem) return res.json({ message: problem });
 
-    const user = await findUserByToken(token);
-    if (!user) return res.status(401).json({ message: MESSAGES.invalid, code: 'AUTH' });
-    if (!user.verify) return res.json({ message: MESSAGES.notVerified });
-    if (roles && !roles.includes(user.role)) return res.json({ message: MESSAGES.forbidden });
-    if (checkDisabled && user.disable) return res.json({ message: disabledMessage });
+      const user = await findUserByToken(token);
+      if (!user) return res.status(401).json({ message: MESSAGES.invalid, code: 'AUTH' });
+      if (!user.verify) return res.json({ message: MESSAGES.notVerified });
+      if (roles && !roles.includes(user.role)) return res.json({ message: MESSAGES.forbidden });
+      if (checkDisabled && user.disable) return res.json({ message: disabledMessage });
 
-    if (checkSubscription) {
-      const trial = await checkAndApplyTopsorobanTrial(user);
-      if (trial.isExpired) return res.json({ message: trial.message || MESSAGES.expired });
+      if (checkSubscription) {
+        const trial = await checkAndApplyTopsorobanTrial(user);
+        if (trial.isExpired) return res.json({ message: trial.message || MESSAGES.expired });
+      }
+
+      req.userData = user;
+      return next();
+    } catch (error) {
+      return res.status(502).json({ message: error.message });
     }
-
-    req.userData = user;
-    return next();
-  } catch (error) {
-    return res.status(502).json({ message: error.message });
-  }
-};
+  };
 
 /** Identifies the user when there is a valid login, and lets everybody through. */
 const optionalAuth = async (req, res, next) => {

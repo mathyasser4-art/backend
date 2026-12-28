@@ -114,7 +114,9 @@ describe('a whole competition', () => {
     await sleep(1300);
     assert.equal((await details(id, teacher)).status, 'active', 'one player is still busy');
     await submit(id, students[1], { right: 2, wrong: 2, finished: true });
-    await until(async () => (await details(id, teacher)).status === 'finished', { what: 'the end' });
+    await until(async () => (await details(id, teacher)).status === 'finished', {
+      what: 'the end',
+    });
   });
 
   it('does not wait for a player who left without answering', async () => {
@@ -130,7 +132,9 @@ describe('a whole competition', () => {
     await api.post(`/competition/${id}/start`, {}, as(teacher));
     await pretendStartedAgo(id, 1000);
     await submit(id, students[0], { right: 4, finished: true });
-    await until(async () => (await details(id, teacher)).status === 'finished', { what: 'the end' });
+    await until(async () => (await details(id, teacher)).status === 'finished', {
+      what: 'the end',
+    });
   });
 
   it('ends on time without the teacher, and refuses late answers', async () => {
@@ -518,8 +522,14 @@ describe('lists', () => {
     await api.post(`/competition/${mine}/join`, {}, as(students[0]));
     await api.post(`/competition/${mine}/start`, {}, as(teacher));
     const running = await api.get('/competition/open', as(students[0]));
-    assert.deepEqual(running.running.map((item) => item._id), [mine]);
-    assert.deepEqual(running.lobbies.map((item) => item._id), [ofSchool]);
+    assert.deepEqual(
+      running.running.map((item) => item._id),
+      [mine],
+    );
+    assert.deepEqual(
+      running.lobbies.map((item) => item._id),
+      [ofSchool],
+    );
   });
 
   it('shows students their results and teachers a light list', async () => {

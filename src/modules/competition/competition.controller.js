@@ -8,19 +8,21 @@ const service = require('./competition.service');
  * HTTP side of the competitions. Every answer has a `message`: "success", or a
  * sentence for the person using the site. `code` tells the page what to do.
  */
-const answer = (action, status = 200) => async (req, res) => {
-  try {
-    const data = await action(req);
-    res.status(status).json({ message: 'success', ...data });
-  } catch (error) {
-    if (error instanceof CompetitionError) {
-      return res.status(error.status).json({ message: error.message, code: error.code });
+const answer =
+  (action, status = 200) =>
+  async (req, res) => {
+    try {
+      const data = await action(req);
+      res.status(status).json({ message: 'success', ...data });
+    } catch (error) {
+      if (error instanceof CompetitionError) {
+        return res.status(error.status).json({ message: error.message, code: error.code });
+      }
+      console.error(`[competition] ${req.method} ${req.path} failed:`, error);
+      return res.status(502).json({ message: error.message });
     }
-    console.error(`[competition] ${req.method} ${req.path} failed:`, error);
-    return res.status(502).json({ message: error.message });
-  }
-  return undefined;
-};
+    return undefined;
+  };
 
 const body = (req) => req.body || {};
 const idOf = (req) => req.params.competitionId;

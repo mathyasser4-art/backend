@@ -46,7 +46,12 @@ const isRelayChannel = (channel) => RELAY_CHANNEL_PATTERN.test(channel);
  * @param {(origin: string|undefined) => boolean} [options.isAllowedOrigin]
  * @param {(change: {channel: string, userId: string, online: boolean}) => void} [options.onPresence]
  */
-const createHub = ({ identify, mayFollow, isAllowedOrigin = () => true, onPresence = () => {} }) => {
+const createHub = ({
+  identify,
+  mayFollow,
+  isAllowedOrigin = () => true,
+  onPresence = () => {},
+}) => {
   const channels = new Map(); // channel name → Set of clients
   const users = new Map(); // user id → Set of clients
   let wss = null;

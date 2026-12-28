@@ -45,7 +45,11 @@ const guessLimit = ({ windowMinutes, max, keyOf }) =>
 module.exports = {
   general,
   competitionPlay,
-  loginLimit: guessLimit({ windowMinutes: 10, max: 15, keyOf: (req) => req.body && req.body.email }),
+  loginLimit: guessLimit({
+    windowMinutes: 10,
+    max: 15,
+    keyOf: (req) => req.body && req.body.email,
+  }),
   resetCodeLimit: guessLimit({
     windowMinutes: 15,
     max: 6,

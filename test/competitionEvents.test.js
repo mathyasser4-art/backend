@@ -49,7 +49,10 @@ describe('tournament cards', () => {
     assert.equal((await api.del(path, as(other.school))).status, 404);
     // A teacher of the school may not change the school's card
     assert.equal((await api.put(path, { title: 'x' }, as(mine.teacher))).status, 403);
-    assert.equal((await api.put(path, { title: 'New name' }, as(mine.school))).event.title, 'New name');
+    assert.equal(
+      (await api.put(path, { title: 'New name' }, as(mine.school))).event.title,
+      'New name',
+    );
     assert.equal((await api.del(path, as(mine.school))).message, 'success');
   });
 
@@ -64,7 +67,10 @@ describe('tournament cards', () => {
   it('are not for students, and check the date', async () => {
     const { school, students } = await createClass(1);
     const student = students[0];
-    assert.equal((await api.post('/competition-event/create', { title: 'x' }, as(student))).status, 403);
+    assert.equal(
+      (await api.post('/competition-event/create', { title: 'x' }, as(student))).status,
+      403,
+    );
     assert.deepEqual((await api.get('/competition-event/list', as(student))).events, []);
     const wrong = await api.post(
       '/competition-event/create',
