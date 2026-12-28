@@ -258,11 +258,7 @@ const getAllAssignment = async (req, res) => {
             return res.status(400).json({ message: "Teacher ID required" });
         }
         const getAssignment = await assignmentModel.find({ createdBy: teacherID }).select('-createdBy').populate([{ path: 'questions', select: '-chapter' }, { path: 'classes', select: 'class' }, { path: 'students.solveBy', select: 'userName' }]).sort({ _id: -1 })
-        if (getAssignment && getAssignment.length != 0) {
-            res.json({ message: 'success', allAssignment: getAssignment })
-        } else {
-            res.json({ message: 'There are no assignment available now' })
-        }
+        res.json({ message: 'success', allAssignment: getAssignment })
     } catch (error) {
         res.status(502).json({ message: error.message })
     }
