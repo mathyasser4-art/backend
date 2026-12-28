@@ -3,7 +3,7 @@ const prettier = require('eslint-config-prettier');
 const globals = require('globals');
 
 module.exports = [
-  { ignores: ['node_modules/', 'uploads/', 'backend-main/'] },
+  { ignores: ['node_modules/', 'uploads/'] },
   js.configs.recommended,
   prettier,
   {
