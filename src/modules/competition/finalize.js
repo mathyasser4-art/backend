@@ -4,7 +4,7 @@ const { broadcast } = require('../../realtime');
 const { mainChannel } = require('./channels');
 const { forgetAnswerKey } = require('./questions');
 const { rankPlayers } = require('./ranking');
-const { PODIUM_COINS } = require('./rules');
+const { HAND_IN_WAIT_MS, PODIUM_COINS } = require('./rules');
 const { deadlineMsOf } = require('./timing');
 
 /**
@@ -21,11 +21,14 @@ const { deadlineMsOf } = require('./timing');
  * again and continues where it was.
  */
 
-const close = (competitionId) =>
-  competitionModel.updateOne(
+/** The end is now, or, if nobody noticed for a while, when the time was up. */
+const close = (competitionId) => {
+  const timeUp = { $add: ['$startedAt', { $multiply: ['$timer', 1000] }, HAND_IN_WAIT_MS] };
+  return competitionModel.updateOne(
     { _id: competitionId, status: { $ne: 'finished' }, endedAt: null },
-    { $set: { endedAt: new Date() } },
+    [{ $set: { endedAt: { $min: [new Date(), timeUp] } } }],
   );
+};
 
 const results = (competition) => {
   const deadlineMs = deadlineMsOf(competition);

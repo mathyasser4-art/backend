@@ -18,6 +18,8 @@ const TICK_MS = 1000;
 const SWEEP_MS = 30 * 1000;
 /** Give the browsers a moment to send what was typed when the time ran out. */
 const FIRST_LOOK_MS = 800;
+/** After a long pause there may be many leftovers. They wait behind those of right now. */
+const MAX_PER_TICK = 25;
 
 const watched = new Map(); // competition id → { deadlineMs, changed, busy }
 let timers = [];
@@ -59,9 +61,6 @@ const check = async (id, entry) => {
     await finalize(id);
     return unwatch(id);
   }
-  const isTimeUp = now >= entry.deadlineMs + FIRST_LOOK_MS;
-  if (!isTimeUp && !entry.changed) return undefined;
-
   entry.changed = false;
   const state = await stateOf(id);
   if (state === 'done') await finalize(id);
@@ -69,10 +68,17 @@ const check = async (id, entry) => {
   return undefined;
 };
 
-const tick = () =>
-  Promise.all(
-    [...watched].map(async ([id, entry]) => {
-      if (entry.busy) return;
+const tick = () => {
+  const now = Date.now();
+  const due = [...watched]
+    .filter(([, { busy, changed, deadlineMs }]) => {
+      const isTimeUp = now >= deadlineMs + FIRST_LOOK_MS;
+      return !busy && (changed || isTimeUp);
+    })
+    .sort(([, a], [, b]) => b.deadlineMs - a.deadlineMs)
+    .slice(0, MAX_PER_TICK);
+  return Promise.all(
+    due.map(async ([id, entry]) => {
       entry.busy = true;
       try {
         await check(id, entry);
@@ -83,6 +89,7 @@ const tick = () =>
       }
     }),
   );
+};
 
 /** Finds competitions this process does not know of yet, for example after a restart. */
 const sweep = async () => {

@@ -173,6 +173,35 @@ describe('a whole competition', () => {
     await until(async () => (await User.findById(students[0].id)).coins === 50, { what: 'coins' });
   });
 
+  it('clears up what was left running long ago, without keeping others waiting', async () => {
+    const { teacher, students } = await createClass(1);
+    const longAgo = new Date(Date.now() - 40 * 24 * 60 * 60 * 1000);
+    const leftovers = await Competition.insertMany(
+      Array.from({ length: 80 }, (_, i) => ({
+        title: `Forgotten ${i}`,
+        createdBy: teacher.id,
+        status: 'active',
+        timer: 300,
+        startedAt: longAgo,
+        createdAt: longAgo,
+        participants: [{ student: students[0].id }],
+      })),
+    );
+    const id = await startCompetition(teacher, students);
+    scheduler.start(); // as after a restart
+    await submit(id, students[0], { right: 4, finished: true });
+    await until(async () => (await Competition.findById(id)).status === 'finished', {
+      what: 'the end of the one that matters now',
+      timeout: 2500,
+    });
+    const ids = leftovers.map((item) => item._id);
+    await until(async () => !(await Competition.exists({ _id: { $in: ids }, status: 'active' })), {
+      what: 'the end of the forgotten ones',
+    });
+    const { endedAt } = await Competition.findById(ids[0]);
+    assert.equal(endedAt - longAgo, (300 + 6) * 1000, 'ended when its time was up');
+  });
+
   it('keeps the results when a question is changed or deleted later', async () => {
     const { teacher, students } = await createClass(1);
     const id = await startCompetition(teacher, students);
