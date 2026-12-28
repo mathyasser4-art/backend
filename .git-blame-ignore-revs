@@ -1,0 +1,3 @@
+# "Who changed this line?" skips commits that only changed the layout.
+# On your computer: git config blame.ignoreRevsFile .git-blame-ignore-revs
+46512ade11229e548ba0aeed0da27cc867e618c7
