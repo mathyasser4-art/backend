@@ -1,26 +1,32 @@
-const nodemailer = require("nodemailer");
+const nodemailer = require('nodemailer');
 
 const transporter = nodemailer.createTransport({
-  service: "gmail",
+  service: 'gmail',
   auth: {
-    // TODO: replace `user` and `pass` values from <https://forwardemail.net>
-    user: process.env.SENDEREMAIL ,
-    pass: process.env.PASSWORD
-  }
+    user: process.env.SENDEREMAIL,
+    pass: process.env.PASSWORD,
+  },
 });
 
-// async..await is not allowed in global scope, must use a wrapper
-const sendEmail = async (sendTo, message, subject, senderName) =>  {
-  // send mail with defined transport object
-  const info = await transporter.sendMail({
-    from: {
-        name: senderName,
-        address: process.env.SENDEREMAIL
-    },
-    to: sendTo , // list of receivers
-    subject, // Subject line
-    html: message , // html body
-  });
-}
+/**
+ * Sends an e-mail in the background. A mail problem is logged and never stops
+ * the request, or the server.
+ */
+const sendEmail = async (sendTo, message, subject, senderName) => {
+  if (!process.env.SENDEREMAIL || !process.env.PASSWORD) {
+    console.warn(`[mail] '${subject}' was not sent: no mail account is set up`);
+    return;
+  }
+  try {
+    await transporter.sendMail({
+      from: { name: senderName, address: process.env.SENDEREMAIL },
+      to: sendTo,
+      subject,
+      html: message,
+    });
+  } catch (error) {
+    console.error(`[mail] '${subject}' was not sent:`, error.message);
+  }
+};
 
-module.exports = sendEmail
+module.exports = sendEmail;

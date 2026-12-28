@@ -1,10 +1,9 @@
-const authRouter = require('express').Router()
-const register = require('./controller/register.controller')
-const login = require('./controller/login.controller')
-const authWithGoogle = require('./controller/authWithGoogle.controller')
+const router = require('express').Router();
+const { loginLimit } = require('../../middleware/rateLimits');
+const login = require('./controller/login.controller');
+const register = require('./controller/register.controller');
 
-authRouter.post('/auth/register', register)
-authRouter.post('/auth/login', login)
-authRouter.post('/auth/google', authWithGoogle)
+router.post('/auth/register', register);
+router.post('/auth/login', loginLimit, login);
 
-module.exports = authRouter
+module.exports = router;

@@ -130,13 +130,13 @@ const deleteChapter = async (req, res) => {
         const { chapterID, unitID } = req.params
         const chapter = await chapterModel.findByIdAndDelete(chapterID)
         if (chapter) {
-            chapter.questions.map(async (ID) => {
-                const deleteQuestion = await questionModel.findByIdAndDelete(ID)
-                if (deleteQuestion.questionPicID)
-                    await cloudinary.uploader.destroy(deleteQuestion.questionPicID)
-                if (deleteQuestion.answerPicID)
-                    await cloudinary.uploader.destroy(deleteQuestion.answerPicID)
-            })
+            for (const ID of chapter.questions) {
+                const deletedQuestion = await questionModel.findByIdAndDelete(ID)
+                if (deletedQuestion?.questionPicID)
+                    await cloudinary.uploader.destroy(deletedQuestion.questionPicID)
+                if (deletedQuestion?.answerPicID)
+                    await cloudinary.uploader.destroy(deletedQuestion.answerPicID)
+            }
             const unit = await unitModel.findById(unitID)
             if (unit) {
                 const chapters = unit.chapters.filter(e => e != chapterID)

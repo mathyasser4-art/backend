@@ -1,12 +1,15 @@
 const userModel = require('../../../../DB/models/user.model');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const { env } = require('../../../config/env');
+const { generateUniqueReferralCode, applyReferralReward, isFeaturesUnlocked } = require('../../../services/referral.service');
+
+/** Accounts people may open by themselves. Schools and admins are created for them. */
+const SELF_SERVICE_ROLES = ['Student', 'Teacher'];
 
 const register = async (req, res) => {
     try {
         const { userName, phone, email, password, cPassword, academy, role, referralCode } = req.body;
-        const { generateUniqueReferralCode, applyReferralReward, isFeaturesUnlocked } = require('../../../services/referral.service');
-        
         if (!userName || !password || !cPassword) {
             return res.status(400).json({ message: 'Username, password and confirm password are required' });
         }
@@ -69,7 +72,7 @@ const register = async (req, res) => {
             if (school) schoolId = school._id;
         }
 
-        const userRole = role || 'Student';
+        const userRole = SELF_SERVICE_ROLES.includes(role) ? role : 'Student';
         const ownReferralCode = await generateUniqueReferralCode();
 
         const newUser = new userModel({
@@ -97,7 +100,7 @@ const register = async (req, res) => {
 
         await newUser.save();
 
-        const userToken = jwt.sign({ id: newUser._id }, process.env.TOKEN_SECRET_KEY);
+        const userToken = jwt.sign({ id: newUser._id }, env.tokenSecret);
 
         return res.json({
             message: 'success',

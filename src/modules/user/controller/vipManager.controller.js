@@ -1,23 +1,29 @@
-const userModel = require('../../../../DB/models/user.model');
+const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
+const userModel = require('../../../../DB/models/user.model');
+const { env } = require('../../../config/env');
+const { isFeaturesUnlocked } = require('../../../services/referral.service');
 
-const VALID_PINS = ['2026', '7788'];
-if (process.env.ADMIN_VIP_PIN) {
-    VALID_PINS.push(process.env.ADMIN_VIP_PIN.trim());
-}
+/** Roles that can be given from the account manager. Admins are never made here. */
+const ASSIGNABLE_ROLES = ['Student', 'Teacher', 'School'];
 
-function verifyPin(pin) {
-    if (!pin) return false;
-    return VALID_PINS.includes(String(pin).trim());
-}
+/** The PIN is set on the server (ADMIN_VIP_PIN). Without one the page stays closed. */
+const requirePin = (req, res, next) => {
+    const pin = Buffer.from(String((req.body && req.body.pin) || '').trim());
+    const expected = Buffer.from(env.adminPin);
+    const isRight = expected.length > 0 && pin.length === expected.length && crypto.timingSafeEqual(pin, expected);
+    if (!isRight) return res.status(403).json({ message: 'Invalid Admin PIN' });
+    res.locals.accepted = true;
+    return next();
+};
+
+/** Matches the whole text, upper or lower case, with every character taken literally. */
+const exactly = (text) => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
 
 // 1. Search user by username, phone, or email
 const vipSearch = async (req, res) => {
     try {
-        const { pin, identifier } = req.body;
-        if (!verifyPin(pin)) {
-            return res.status(403).json({ message: 'Invalid Admin PIN' });
-        }
+        const { identifier } = req.body;
         if (!identifier || !identifier.trim()) {
             return res.status(400).json({ message: 'Identifier is required (username, phone, or email)' });
         }
@@ -27,14 +33,13 @@ const vipSearch = async (req, res) => {
 
         const orConditions = [
             { userName: cleanInput },
-            { userName: { $regex: new RegExp(`^${cleanInput}$`, 'i') } },
+            { userName: { $regex: exactly(cleanInput) } },
             { email: cleanInput.toLowerCase() }
         ];
         if (cleanPhone) {
             orConditions.push({ phone: cleanPhone });
         }
 
-        const { isFeaturesUnlocked } = require('../../../services/referral.service');
         const user = await userModel.findOne({ $or: orConditions })
             .select('userName phone email role isPaid disable trialStartedAt trialEndsAt coins createdAt createdBy featuresUnlockedUntil sharePassExpiresAt referralCode')
             .populate({ path: 'createdBy', select: 'userName role isPaid' });
@@ -56,10 +61,7 @@ const vipSearch = async (req, res) => {
 // 2. Toggle Paid Status (Unlock / Lock)
 const vipTogglePaid = async (req, res) => {
     try {
-        const { pin, identifier, isPaid } = req.body;
-        if (!verifyPin(pin)) {
-            return res.status(403).json({ message: 'Invalid Admin PIN' });
-        }
+        const { identifier, isPaid } = req.body;
         if (!identifier || !identifier.trim()) {
             return res.status(400).json({ message: 'Identifier is required' });
         }
@@ -69,7 +71,7 @@ const vipTogglePaid = async (req, res) => {
 
         const orConditions = [
             { userName: cleanInput },
-            { userName: { $regex: new RegExp(`^${cleanInput}$`, 'i') } },
+            { userName: { $regex: exactly(cleanInput) } },
             { email: cleanInput.toLowerCase() }
         ];
         if (cleanPhone) {
@@ -122,10 +124,7 @@ const vipTogglePaid = async (req, res) => {
 // 3. Create New Paid User directly
 const vipCreate = async (req, res) => {
     try {
-        const { pin, userName, phone, password, role, academy } = req.body;
-        if (!verifyPin(pin)) {
-            return res.status(403).json({ message: 'Invalid Admin PIN' });
-        }
+        const { userName, phone, password, role, academy } = req.body;
         if (!userName || !phone || !password) {
             return res.status(400).json({ message: 'Username, phone, and password are required' });
         }
@@ -136,7 +135,7 @@ const vipCreate = async (req, res) => {
         // Check if user already exists
         const existing = await userModel.findOne({
             $or: [
-                { userName: { $regex: new RegExp(`^${cleanUserName}$`, 'i') } },
+                { userName: { $regex: exactly(cleanUserName) } },
                 { phone: cleanPhone }
             ]
         });
@@ -145,7 +144,7 @@ const vipCreate = async (req, res) => {
             existing.isPaid = true;
             existing.disable = false;
             existing.featuresUnlockedUntil = new Date('2099-12-31T23:59:59.000Z');
-            if (role) existing.role = role;
+            if (ASSIGNABLE_ROLES.includes(role) && existing.role !== 'Admin') existing.role = role;
             await existing.save();
 
             return res.json({
@@ -167,7 +166,7 @@ const vipCreate = async (req, res) => {
         if (academy) {
             const schoolDoc = await userModel.findOne({
                 role: 'School',
-                userName: { $regex: new RegExp(`^${academy.trim()}$`, 'i') }
+                userName: { $regex: exactly(academy.trim()) }
             });
             if (schoolDoc) {
                 schoolId = schoolDoc._id;
@@ -184,7 +183,7 @@ const vipCreate = async (req, res) => {
             email: generatedEmail,
             phone: cleanPhone,
             password: hashedPassword,
-            role: role || 'Student',
+            role: ASSIGNABLE_ROLES.includes(role) ? role : 'Student',
             createdBy: schoolId,
             verify: true,
             disable: false,
@@ -218,10 +217,6 @@ const vipCreate = async (req, res) => {
 // 4. List recent signups for quick 1-click unlock
 const vipListRecent = async (req, res) => {
     try {
-        const { pin } = req.body;
-        if (!verifyPin(pin)) {
-            return res.status(403).json({ message: 'Invalid Admin PIN' });
-        }
 
         const users = await userModel.find({})
             .sort({ createdAt: -1 })
@@ -240,10 +235,6 @@ const vipListRecent = async (req, res) => {
 // 5. Overall Platform VIP & Access Stats
 const vipStats = async (req, res) => {
     try {
-        const { pin } = req.body;
-        if (!verifyPin(pin)) {
-            return res.status(403).json({ message: 'Invalid Admin PIN' });
-        }
 
         const now = new Date();
         const totalUsers = await userModel.countDocuments({});
@@ -293,55 +284,10 @@ const vipStats = async (req, res) => {
     }
 };
 
-// 6. List all expired trial users for follow-up
-const vipListExpiredTrial = async (req, res) => {
-    try {
-        const { pin, limit, skip } = req.body;
-        if (!verifyPin(pin)) {
-            return res.status(403).json({ message: 'Invalid Admin PIN' });
-        }
-
-        const now = new Date();
-        const query = {
-            trialEndsAt: { $lte: now },
-            isPaid: { $ne: true }
-        };
-
-        const totalCount = await userModel.countDocuments(query);
-        let findQuery = userModel.find(query)
-            .select('userName phone email role trialStartedAt trialEndsAt createdAt disable coins createdBy')
-            .populate({ path: 'createdBy', select: 'userName role phone email' })
-            .sort({ trialEndsAt: -1 })
-            .lean();
-
-        if (limit) {
-            findQuery = findQuery.limit(parseInt(limit, 10));
-        }
-        if (skip) {
-            findQuery = findQuery.skip(parseInt(skip, 10));
-        }
-
-        const users = await findQuery;
-
-        return res.json({
-            message: 'success',
-            totalCount,
-            count: users.length,
-            users
-        });
-    } catch (error) {
-        console.error('VIP list expired trial error:', error);
-        return res.status(500).json({ message: 'Server error', error: error.message });
-    }
-};
-
 // Toggle features lock specifically (Lifetime unlock / lock for games & competitions)
 const vipToggleFeaturesLock = async (req, res) => {
     try {
-        const { pin, identifier, unlock } = req.body;
-        if (!verifyPin(pin)) {
-            return res.status(403).json({ message: 'Invalid Admin PIN' });
-        }
+        const { identifier, unlock } = req.body;
         if (!identifier || !identifier.trim()) {
             return res.status(400).json({ message: 'Identifier is required' });
         }
@@ -351,7 +297,7 @@ const vipToggleFeaturesLock = async (req, res) => {
 
         const orConditions = [
             { userName: cleanInput },
-            { userName: { $regex: new RegExp(`^${cleanInput}$`, 'i') } },
+            { userName: { $regex: exactly(cleanInput) } },
             { email: cleanInput.toLowerCase() }
         ];
         if (cleanPhone) {
@@ -372,7 +318,6 @@ const vipToggleFeaturesLock = async (req, res) => {
         }
         await user.save();
 
-        const { isFeaturesUnlocked } = require('../../../services/referral.service');
 
         return res.json({
             message: 'success',
@@ -392,12 +337,12 @@ const vipToggleFeaturesLock = async (req, res) => {
 };
 
 module.exports = {
+    requirePin,
     vipSearch,
     vipTogglePaid,
     vipCreate,
     vipListRecent,
     vipStats,
-    vipListExpiredTrial,
     vipToggleFeaturesLock
 };
 

@@ -1,5 +1,6 @@
-const generateCode = () => {
-    return Math.floor(100000 + Math.random() * 900000)
-}
+const crypto = require('crypto');
 
-module.exports = generateCode
+/** Six digits that can't be guessed from earlier ones. */
+const generateCode = () => String(crypto.randomInt(100000, 1000000));
+
+module.exports = generateCode;

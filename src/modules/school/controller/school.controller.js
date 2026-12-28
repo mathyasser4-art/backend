@@ -4,11 +4,15 @@ const schoolSubjectModel = require('../../../../DB/models/schoolSubject.model')
 const bcrypt = require('bcryptjs');
 
 const getSchool = async (req, res) => {
-    const allSchools = await userModel.find({ role: { $in: ["School", "Grade"] } }).select('userName email disable role')
-    if (allSchools.length != 0) {
-        res.json({ message: "success", allSchools })
-    } else {
-        res.json({ message: "There is no any school yet." })
+    try {
+        const allSchools = await userModel.find({ role: { $in: ["School", "Grade"] } }).select('userName email disable role')
+        if (allSchools.length != 0) {
+            res.json({ message: "success", allSchools })
+        } else {
+            res.json({ message: "There is no any school yet." })
+        }
+    } catch (error) {
+        res.status(502).json({ message: error.message })
     }
 }
 

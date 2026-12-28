@@ -74,6 +74,8 @@ const userSchema = new mongoose.Schema({
     },
     verificationCode: String,
     resetPasswordCode: String,
+    // The code, and the permission it gives to set a new password, end at this time
+    resetPasswordExpiresAt: Date,
     coins: {
         type: Number,
         default: 0

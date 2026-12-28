@@ -6,7 +6,7 @@ const userAuthroize = async (req, res) => {
         const { userToken } = req.params;
         const { id } = jwt.verify(userToken, process.env.TOKEN_SECRET_KEY);
         const findUser = await userModel.findById(id)
-            .select('userName email phone password role verify createdBy coins unlockedItems currentAvatarBorder currentCarSkin currentTankSkin trialStartedAt trialEndsAt isPaid disable referralCode featuresUnlockedUntil sharePassExpiresAt referralCount')
+            .select('userName email phone role verify createdBy coins unlockedItems currentAvatarBorder currentCarSkin currentTankSkin trialStartedAt trialEndsAt isPaid disable referralCode featuresUnlockedUntil sharePassExpiresAt referralCount')
             .populate({ path: 'createdBy', select: 'userName isPaid' });
         if (findUser) {
             if (findUser.verify) {

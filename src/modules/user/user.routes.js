@@ -1,42 +1,47 @@
-const userRouter = require('express').Router()
-const resendVerificationCode = require('./controller/resendVerificationCode.controller')
-const verificationEmail = require('./controller/verificationEmail.controller')
-const getUsers = require('./controller/getUsers.controller')
-const { resetPasswordCode, checkresetPasswordCode, resetPassword } = require('./controller/resetPassword.controller')
-const userAuthroize = require('./controller/userAuthorize.controller')
+const router = require('express').Router();
+const { generalAuth } = require('../../middleware/auth');
+const { pinLimit, resetCodeLimit } = require('../../middleware/rateLimits');
+const { getShopItems, buyItem, equipItem, tipStudent } = require('./controller/economy.controller');
+const getUsers = require('./controller/getUsers.controller');
+const { getReferralStatus, claimSharePass } = require('./controller/referral.controller');
+const resendVerificationCode = require('./controller/resendVerificationCode.controller');
+const {
+  resetPasswordCode,
+  checkresetPasswordCode,
+  resetPassword,
+} = require('./controller/resetPassword.controller');
+const updateProfile = require('./controller/updateProfile.controller');
+const userAuthorize = require('./controller/userAuthorize.controller');
+const verificationEmail = require('./controller/verificationEmail.controller');
+const vip = require('./controller/vipManager.controller');
 
-const { getShopItems, buyItem, equipItem, tipStudent } = require('./controller/economy.controller')
-const { generalAuth } = require('../../middleware/auth')
-const updateProfile = require('./controller/updateProfile.controller')
+// Account
+router.get('/user/userAuthorize/:userToken', userAuthorize);
+router.put('/user/updateProfile', generalAuth, updateProfile);
+router.post('/user/resendVerificationCode', resendVerificationCode);
+router.put('/user/verificationEmail', resetCodeLimit, verificationEmail);
+router.post('/user/resetPasswordCode', resetPasswordCode);
+router.put('/user/checkresetPasswordCode', resetCodeLimit, checkresetPasswordCode);
+router.put('/user/resetPassword', resetPassword);
+router.get('/user/get', getUsers);
 
-userRouter.put('/user/updateProfile', generalAuth, updateProfile)
+// Coins and shop
+router.get('/user/shop', getShopItems);
+router.post('/user/buyItem', generalAuth, buyItem);
+router.post('/user/equipItem', generalAuth, equipItem);
+router.post('/user/tipStudent', generalAuth, tipStudent);
 
-userRouter.post('/user/resendVerificationCode', resendVerificationCode)
-userRouter.put('/user/verificationEmail', verificationEmail)
-userRouter.post('/user/resetPasswordCode', resetPasswordCode)
-userRouter.put('/user/checkresetPasswordCode', checkresetPasswordCode)
-userRouter.put('/user/resetPassword', resetPassword)
-userRouter.get('/user/userAuthorize/:userToken', userAuthroize)
-userRouter.get('/user/get', getUsers)
+// Inviting others unlocks games and competitions
+router.get('/user/referral/status', getReferralStatus);
+router.post('/user/referral/claim-share-pass', claimSharePass);
 
-// Economy Endpoints
-userRouter.get('/user/shop', getShopItems)
-userRouter.post('/user/buyItem', generalAuth, buyItem)
-userRouter.post('/user/equipItem', generalAuth, equipItem)
-userRouter.post('/user/tipStudent', generalAuth, tipStudent)
+// Account manager (/vip), protected by a PIN
+const withPin = [pinLimit, vip.requirePin];
+router.post('/user/vip/search', withPin, vip.vipSearch);
+router.post('/user/vip/toggle-paid', withPin, vip.vipTogglePaid);
+router.post('/user/vip/toggle-features-lock', withPin, vip.vipToggleFeaturesLock);
+router.post('/user/vip/create', withPin, vip.vipCreate);
+router.post('/user/vip/list-recent', withPin, vip.vipListRecent);
+router.post('/user/vip/stats', withPin, vip.vipStats);
 
-// VIP Manager Endpoints (PIN-protected for zero-code mobile management)
-const { vipSearch, vipTogglePaid, vipCreate, vipListRecent, vipStats, vipToggleFeaturesLock } = require('./controller/vipManager.controller')
-userRouter.post('/user/vip/search', vipSearch)
-userRouter.post('/user/vip/toggle-paid', vipTogglePaid)
-userRouter.post('/user/vip/toggle-features-lock', vipToggleFeaturesLock)
-userRouter.post('/user/vip/create', vipCreate)
-userRouter.post('/user/vip/list-recent', vipListRecent)
-userRouter.post('/user/vip/stats', vipStats)
-
-// Referral & Feature Unlock Endpoints
-const { getReferralStatus, claimSharePass } = require('./controller/referral.controller')
-userRouter.get('/user/referral/status', getReferralStatus)
-userRouter.post('/user/referral/claim-share-pass', claimSharePass)
-
-module.exports = userRouter
+module.exports = router;

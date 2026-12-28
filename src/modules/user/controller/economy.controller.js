@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const userModel = require('../../../../DB/models/user.model');
 
 // Define available items in the shop and their prices
@@ -25,30 +26,24 @@ const getShopItems = async (req, res) => {
 
 const buyItem = async (req, res) => {
   try {
-    const userId = req.userData._id;
     const { itemId } = req.body;
-
-    const item = SHOP_ITEMS[itemId];
+    const item = Object.hasOwn(SHOP_ITEMS, itemId) ? SHOP_ITEMS[itemId] : null;
     if (!item) {
       return res.status(404).json({ message: 'Item not found in shop' });
     }
 
-    const user = await userModel.findById(userId);
+    // Paid and unlocked in one step: a double click can't pay twice
+    const user = await userModel.findOneAndUpdate(
+      { _id: req.userData._id, coins: { $gte: item.price }, unlockedItems: { $ne: itemId } },
+      { $inc: { coins: -item.price }, $addToSet: { unlockedItems: itemId } },
+      { new: true },
+    );
     if (!user) {
-      return res.status(404).json({ message: 'User not found' });
+      const owns = await userModel.exists({ _id: req.userData._id, unlockedItems: itemId });
+      return res
+        .status(400)
+        .json({ message: owns ? 'You already own this item' : 'Not enough coins' });
     }
-
-    if (user.unlockedItems && user.unlockedItems.includes(itemId)) {
-      return res.status(400).json({ message: 'You already own this item' });
-    }
-
-    if (user.coins < item.price) {
-      return res.status(400).json({ message: 'Not enough coins' });
-    }
-
-    user.coins -= item.price;
-    user.unlockedItems.push(itemId);
-    await user.save();
 
     res.json({ message: 'success', coins: user.coins, unlockedItems: user.unlockedItems });
   } catch (error) {
@@ -97,31 +92,32 @@ const equipItem = async (req, res) => {
 const tipStudent = async (req, res) => {
   try {
     const teacherId = req.userData._id;
-    const { studentId, amount } = req.body;
+    const { studentId } = req.body;
+    const amount = Number(req.body.amount);
 
-    if (!amount || amount <= 0) {
+    if (!Number.isInteger(amount) || amount <= 0) {
       return res.status(400).json({ message: 'Invalid tip amount' });
     }
-
-    const teacher = await userModel.findById(teacherId);
-    if (teacher.role !== 'Teacher') {
+    if (req.userData.role !== 'Teacher') {
       return res.status(403).json({ message: 'Only teachers can tip students' });
     }
-
-    if (teacher.coins < amount) {
-      return res.status(400).json({ message: 'Not enough coins to tip' });
-    }
-
-    const student = await userModel.findById(studentId);
-    if (!student || student.role !== 'Student') {
+    const student = mongoose.isValidObjectId(studentId)
+      ? await userModel.exists({ _id: studentId, role: 'Student' })
+      : null;
+    if (!student) {
       return res.status(404).json({ message: 'Student not found' });
     }
 
-    teacher.coins -= amount;
-    student.coins += amount;
-
-    await teacher.save();
-    await student.save();
+    // Only takes the coins when they are really there, also for two tips at once
+    const teacher = await userModel.findOneAndUpdate(
+      { _id: teacherId, coins: { $gte: amount } },
+      { $inc: { coins: -amount } },
+      { new: true },
+    );
+    if (!teacher) {
+      return res.status(400).json({ message: 'Not enough coins to tip' });
+    }
+    await userModel.updateOne({ _id: studentId }, { $inc: { coins: amount } });
 
     res.json({ message: 'success', coins: teacher.coins });
   } catch (error) {
@@ -134,5 +130,4 @@ module.exports = {
   buyItem,
   equipItem,
   tipStudent,
-  SHOP_ITEMS
 };
