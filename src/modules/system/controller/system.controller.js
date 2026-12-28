@@ -14,7 +14,7 @@ const addSystem = async (req, res) => {
 const getAllSystem = async (req, res) => {
     try {
         const { questionTypeID } = req.params
-        let query = {}
+        const query = {}
         
         // If questionTypeID is provided, filter by it
         if (questionTypeID) {
@@ -22,7 +22,7 @@ const getAllSystem = async (req, res) => {
         }
         
         const allSystem = await systemModel.find(query).populate('subjects').populate('allowedSchools', 'userName email')
-        if (allSystem.length != 0) {
+        if (allSystem.length > 0) {
             res.set('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=60');
             res.json({ message: "success", allSystem })
         } else {

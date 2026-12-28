@@ -139,9 +139,5 @@ const userSchema = new mongoose.Schema({
     }
 });
 
-userSchema.index({ userName: 1 });
-userSchema.index({ email: 1 });
-userSchema.index({ phone: 1 });
-
 const userModel = mongoose.model('user', userSchema)
 module.exports = userModel

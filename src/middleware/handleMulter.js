@@ -8,7 +8,7 @@ const storageEngine = multer.diskStorage({
 });
 //func to filter the extention photos thats i need 
 const fileFilter = (req,file,cb) => {
-    if(file.mimetype == 'image/jpeg' || file.mimetype == 'image/png' || file.mimetype == 'image/jpg' || file.mimetype == 'image/webp'){
+    if(file.mimetype === 'image/jpeg' || file.mimetype === 'image/png' || file.mimetype === 'image/jpg' || file.mimetype === 'image/webp'){
         cb(null, true)
     }else{
         req.validationErrorImg = 'error'

@@ -1,34 +1,41 @@
 {
-  "name": "abacus-project",
+  "name": "abacus-heroes-backend",
   "version": "1.0.0",
-  "description": "",
+  "private": true,
+  "description": "API and live connection of abacusheroes.com",
   "main": "app.js",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "start": "node app.js",
-    "dev": "nodemon app.js",
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "server": "nodemon app.js"
+    "dev": "node --watch app.js",
+    "test": "node --test --test-reporter=spec \"test/**/*.test.js\"",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write .",
+    "seed:demo": "node scripts/seedDemo.js",
+    "account": "node scripts/account.js"
   },
-  "author": "",
-  "license": "ISC",
   "dependencies": {
-    "@apinator/server": "^2.0.0",
-    "axios": "^1.6.8",
     "bcryptjs": "^3.0.2",
-    "cloudinary": "^1.41.1",
+    "cloudinary": "^2.12.1",
     "compression": "^1.8.2",
     "cors": "^2.8.5",
-    "cron": "^3.1.6",
     "dotenv": "^16.3.1",
     "express": "^4.18.2",
     "express-rate-limit": "^7.5.0",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^7.6.3",
-    "multer": "^1.4.5-lts.1",
-    "nodemailer": "^6.9.7",
-    "nodemon": "^3.0.2",
+    "multer": "^2.5.0",
+    "nodemailer": "^11.4.1",
     "pusher": "^5.3.3",
-    "request": "^2.88.2",
     "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "eslint-config-prettier": "^10.2.0",
+    "globals": "^16.5.0",
+    "prettier": "^3.10.3"
   }
 }

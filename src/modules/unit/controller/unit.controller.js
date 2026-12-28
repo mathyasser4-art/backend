@@ -21,7 +21,7 @@ const getUnit = async (req, res) => {
         const questionType = new mongoose.Types.ObjectId(questionTypeID)
         const subject = new mongoose.Types.ObjectId(subjectID)
         const allUnit = await unitModel.find({ questionType, subject }).select("unitName").populate('chapters', 'chapterName questions')
-        if (allUnit.length != 0) {
+        if (allUnit.length > 0) {
             res.json({ message: "success", allUnit })
         } else {
             res.json({ message: "There are no unit now" })
@@ -54,7 +54,7 @@ const deleteUnit = async (req, res) => {
         const { questionTypeID, unitID, subjectID } = req.params
         const findUnit = await unitModel.findById(unitID)
         if (findUnit) {
-            if (findUnit.chapters.length == 0) {
+            if (findUnit.chapters.length === 0) {
                 await unitModel.findByIdAndDelete(unitID)
                 const subject = new mongoose.Types.ObjectId(subjectID)
                 const questionType = new mongoose.Types.ObjectId(questionTypeID)

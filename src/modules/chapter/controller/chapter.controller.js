@@ -28,7 +28,7 @@ const getChapterQuestion = async (req, res) => {
                         userRole = userFounded.role;
                     }
                 }
-            } catch (err) {
+            } catch {
                 // Ignore token error (e.g. expired or invalid), serve public questions
             }
         }
@@ -139,7 +139,7 @@ const deleteChapter = async (req, res) => {
             }
             const unit = await unitModel.findById(unitID)
             if (unit) {
-                const chapters = unit.chapters.filter(e => e != chapterID)
+                const chapters = unit.chapters.filter(e => String(e) !== String(chapterID))
                 await unitModel.findByIdAndUpdate(unitID, { chapters })
                 res.json({ message: "success" });
             } else {

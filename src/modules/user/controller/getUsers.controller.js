@@ -7,8 +7,8 @@ const getUsers = async (req, res) => {
 
     try {
         const findUser = await userModel.find({ role: 'User' }).select('userName email role verify').sort({ _id: -1 }).skip(skip).limit(limit)
-        if (findUser.length == 0) {
-            return res.json({ message: 'There is no any user yer' })
+        if (findUser.length === 0) {
+            return res.json({ message: 'There is no any user yet' })
         }
 
         const totalUsers = await userModel.countDocuments({ role: 'User' }); // Get total users

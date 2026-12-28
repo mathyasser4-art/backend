@@ -11,7 +11,7 @@ async function getAuthenticatedUser(req) {
         const decoded = jwt.verify(token, process.env.TOKEN_SECRET_KEY);
         if (!decoded || !decoded.id) return null;
         return await userModel.findById(decoded.id);
-    } catch (e) {
+    } catch {
         return null;
     }
 }

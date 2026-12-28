@@ -16,7 +16,7 @@ const getQuestionType = async (req, res) => {
         const { typeOfExamID } = req.params
         const id = new mongoose.Types.ObjectId(typeOfExamID)
         const allQuestionType = await questionTypeModel.find({ typeOfexam: id }).select('typeOfquestion')
-        if (allQuestionType.length != 0) {
+        if (allQuestionType.length > 0) {
             res.json({ message: "success", allQuestionType })
         } else {
             res.json({ message: "There are no question types now" })

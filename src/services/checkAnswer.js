@@ -4,7 +4,7 @@ const checkAnswer = (questionData, questionAnswer) => {
     // Normalize the student's answer (convert Arabic digits, trim whitespace)
     const normalizedStudentAnswer = normalizeAnswer(questionAnswer);
     
-    if (questionData.typeOfAnswer == 'Essay') {
+    if (questionData.typeOfAnswer === 'Essay') {
         // For Essay questions, check against all acceptable answers
         // Use case-insensitive comparison for better flexibility
         const normalizedStudentAnswerLower = normalizedStudentAnswer.toLowerCase();
@@ -17,7 +17,7 @@ const checkAnswer = (questionData, questionAnswer) => {
         
         return isCorrect;
         
-    } else if (questionData.typeOfAnswer == 'MCQ') {
+    } else if (questionData.typeOfAnswer === 'MCQ') {
         // For MCQ, normalize and compare
         const normalizedCorrectAnswer = normalizeAnswer(questionData.correctAnswer);
         return normalizedCorrectAnswer === normalizedStudentAnswer;

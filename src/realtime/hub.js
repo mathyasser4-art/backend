@@ -177,7 +177,7 @@ const createHub = ({ identify, mayFollow, isAllowedOrigin = () => true, onPresen
     let message;
     try {
       message = JSON.parse(raw.toString());
-    } catch (error) {
+    } catch {
       return;
     }
     const isKnown =

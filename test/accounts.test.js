@@ -199,7 +199,43 @@ describe('homework', () => {
     const [same] = (await api.get('/teacher/getAssignment', as(mine.teacher))).allAssignment;
     assert.equal(same.title, 'HW');
     await api.del(`/assignment/delete${path}`, as(mine.teacher));
-    assert.notEqual((await api.get('/teacher/getAssignment', as(mine.teacher))).message, 'success');
+    const { allAssignment } = await api.get('/teacher/getAssignment', as(mine.teacher));
+    assert.deepEqual(allAssignment, []);
+  });
+});
+
+describe('a question with a picture', () => {
+  const send = async (user, fields, file) => {
+    const form = new FormData();
+    Object.entries(fields).forEach(([name, value]) => form.append(name, value));
+    if (file) form.append('image', new Blob(['not really a picture'], { type: file.type }), file.name);
+    const response = await fetch(`${api.url}/question/addQuestion`, {
+      method: 'POST',
+      headers: { authrization: `prefix${user.token}` },
+      body: form,
+    });
+    return response.json();
+  };
+
+  it('is saved from a form, and a wrong kind of file is refused', async () => {
+    const { teacher } = await createClass(0);
+    const { chapter } = await api.post('/chapter/custom', { chapterName: 'Mine' }, as(teacher));
+    const fields = {
+      chapter: chapter._id,
+      question: '3 + 4 = ?',
+      typeOfAnswer: 'Essay',
+      answer: '7',
+      questionPoints: '1',
+    };
+    const { message, questionData } = await send(teacher, fields);
+    assert.equal(message, 'success');
+    assert.deepEqual(questionData.answer, ['7']);
+
+    const refused = await send(teacher, fields, { name: 'photo.heic', type: 'image/heic' });
+    assert.match(refused.message, /jpeg/);
+    const worksheet = await api.get(`/chapter/getChapterQuestion/${chapter._id}`, as(teacher));
+    assert.equal(worksheet.chapter.questions.length, 1);
+    assert.equal((await api.get('/health')).status, 'healthy');
   });
 });
 

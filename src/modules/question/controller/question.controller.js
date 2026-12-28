@@ -10,7 +10,7 @@ const fs = require('fs');
 const addQuestion = async (req, res) => {
     try {
         if (req.validationErrorImg) {
-            res.json({ message: "webp او png او jpg او jpeg يجب ان يكون امتداد الصورة" })
+            return res.json({ message: "webp او png او jpg او jpeg يجب ان يكون امتداد الصورة" })
         }
 
         const { chapter, index } = req.body
@@ -57,14 +57,14 @@ const addQuestion = async (req, res) => {
 const addGraphQuestion = async (req, res) => {
     try {
         if (req.validationErrorImg) {
-            res.json({ message: "webp او png او jpg او jpeg يجب ان يكون امتداد الصور" })
+            return res.json({ message: "webp او png او jpg او jpeg يجب ان يكون امتداد الصور" })
         }
 
         const { questionID } = req.params
         const findQuestion = await questionModel.findById(questionID)
 
         if (findQuestion) {
-            if (req.files.length != 0) {
+            if (req.files.length > 0) {
                 const answerPicURL = []
                 const answerPicID = []
                 let correctAnswer = '';
@@ -72,7 +72,7 @@ const addGraphQuestion = async (req, res) => {
                     const imageURI = req.files[i].path;
                     const { secure_url, public_id } = await cloudinary.uploader.upload(imageURI, { folder: 'answerPic', resource_type: "image" });
                     fs.unlinkSync(imageURI);
-                    if (i == 0) {
+                    if (i === 0) {
                         correctAnswer = secure_url
                         answerPicID.push(public_id)
                     } else {
@@ -99,7 +99,7 @@ const addGraphQuestion = async (req, res) => {
 const updateAnswerPic = async (req, res) => {
     try {
         if (req.validationErrorImg) {
-            res.json({ message: "webp او png او jpg او jpeg يجب ان يكون امتداد الصورة" })
+            return res.json({ message: "webp او png او jpg او jpeg يجب ان يكون امتداد الصورة" })
         }
 
         const { questionID } = req.params
@@ -130,7 +130,7 @@ const updateAnswerPic = async (req, res) => {
 const updateQuestion = async (req, res) => {
     try {
         if (req.validationErrorImg) {
-            res.json({ message: "webp او png او jpg او jpeg يجب ان يكون امتداد الصورة" })
+            return res.json({ message: "webp او png او jpg او jpeg يجب ان يكون امتداد الصورة" })
         }
 
         const { questionID } = req.params
@@ -189,20 +189,20 @@ const checkTheAnswer = async (req, res) => {
         const normalizedAnswer = normalizeDigits(questionAnswer)
         const getQuestion = await questionModel.findById(questionID)
         if (getQuestion) {
-            if (getQuestion.typeOfAnswer == 'Essay') {
+            if (getQuestion.typeOfAnswer === 'Essay') {
                 if (getQuestion.answer.map(normalizeDigits).includes(normalizedAnswer)) {
                     res.json({ message: "success" });
                 } else {
                     res.json({ message: "this answer is wrong" });
                 }
-            } else if (getQuestion.typeOfAnswer == 'MCQ') {
-                if (normalizeDigits(getQuestion.correctAnswer) == normalizedAnswer) {
+            } else if (getQuestion.typeOfAnswer === 'MCQ') {
+                if (normalizeDigits(getQuestion.correctAnswer) === normalizedAnswer) {
                     res.json({ message: "success" });
                 } else {
                     res.json({ message: "this answer is wrong" });
                 }
             } else {
-                if (getQuestion.correctPicAnswer == questionAnswer) {
+                if (getQuestion.correctPicAnswer === questionAnswer) {
                     res.json({ message: "success" });
                 } else {
                     res.json({ message: "this answer is wrong" });
@@ -251,7 +251,7 @@ const deleteQuestion = async (req, res) => {
                 await cloudinary.uploader.destroy(question.questionPicID)
             if (question.answerPicID)
                 await cloudinary.uploader.destroy(question.answerPicID)
-            if (question.wrongAnswerID?.length != 0) {
+            if (question.wrongAnswerID?.length > 0) {
                 const picID = question.wrongAnswerID
                 for (let index = 0; index < picID.length; index++) {
                     const element = picID[index];
@@ -260,7 +260,7 @@ const deleteQuestion = async (req, res) => {
             }
             const chapter = await chapterModel.findById(chapterID)
             if (chapter) {
-                const questions = chapter.questions.filter(e => e != questionID)
+                const questions = chapter.questions.filter(e => String(e) !== String(questionID))
                 const newChapter = await chapterModel.findByIdAndUpdate(chapterID, { questions }, { new: true }).populate('questions', 'question questionPic questionPoints answerPic')
                 res.json({ message: "success", chapter: newChapter });
             } else {
@@ -322,14 +322,14 @@ const getQuestionsByLevel = async (req, res) => {
 function evaluateMath(expression) {
     if (!expression || typeof expression !== 'string') return null;
 
-    let cleaned = expression
+    const cleaned = expression
         .replace(/×/g, '*')
         .replace(/x/gi, '*')
         .replace(/÷/g, '/')
         .replace(/=\s*\?/g, '')
         .replace(/=\s*/g, '');
 
-    let parts = cleaned.trim().split(/\s+/);
+    const parts = cleaned.trim().split(/\s+/);
     let reconstructed = '';
     for (let i = 0; i < parts.length; i++) {
         const part = parts[i];
@@ -353,7 +353,7 @@ function evaluateMath(expression) {
     try {
         const result = Function(`"use strict"; return (${reconstructed})`)();
         return typeof result === 'number' && !isNaN(result) ? Math.round(result * 10000) / 10000 : null;
-    } catch (err) {
+    } catch {
         return null;
     }
 }
@@ -374,11 +374,11 @@ function hasNegativeIntermediateStep(questionText) {
 
     // Replace multiplication/division symbols (these questions are add/sub only,
     // but if the expression has × or ÷ we skip the check — not a simple soroban chain)
-    if (/[×÷xX*\/]/i.test(expr)) return result;
+    if (/[×÷xX*/]/i.test(expr)) return result;
 
     // Tokenise: extract numbers and +/- operators
     // Matches signed numbers and operators from strings like "15 - 20 + 8"
-    const tokens = expr.match(/(\d+\.?\d*|[+\-])/g);
+    const tokens = expr.match(/(\d+\.?\d*|[+-])/g);
     if (!tokens || tokens.length === 0) return result;
 
     let runningTotal = 0;

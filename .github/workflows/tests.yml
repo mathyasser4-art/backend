@@ -1,0 +1,36 @@
+name: Tests
+
+# Checks the code and runs every test against a throwaway MongoDB inside GitHub.
+# No production data or keys are involved. A newer push to the same branch
+# cancels the run that is still going for the older one.
+on:
+  push:
+    paths-ignore: ['**/*.md']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Start MongoDB
+        run: |
+          docker run -d --name mongo -p 27017:27017 mongo:7 --quiet > /dev/null
+          for i in $(seq 1 60); do
+            docker exec mongo mongosh --quiet --eval 'db.runCommand({ ping: 1 })' > /dev/null 2>&1 && exit 0
+            sleep 1
+          done
+          echo "MongoDB did not start" && exit 1
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
