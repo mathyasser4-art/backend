@@ -1,9 +1,9 @@
 const http = require('http');
-const { env, missingSettings } = require('./src/config/env');
+const { env, settingProblems } = require('./src/config/env');
 
-const missing = missingSettings();
-if (missing.length) {
-  console.error(`Missing settings: ${missing.join(', ')}. See .env.example.`);
+const problems = settingProblems();
+if (problems.length) {
+  console.error(`The server can not start: ${problems.join('; ')}. See .env.example.`);
   process.exit(1);
 }
 

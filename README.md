@@ -8,7 +8,7 @@ Node.js, Express, MongoDB (Mongoose) and WebSockets. The website is in its own r
 
 ## Run it on your computer
 
-You need Node.js 20 or newer and a MongoDB.
+You need Node.js 24 and a MongoDB.
 
 ```bash
 npm install
@@ -47,7 +47,9 @@ Passwords and keys never belong into the code.
 | `SENDEREMAIL`, `PASSWORD`                    |        | Mail account for verification and password codes                    |
 | `PUSHER_*`                                   |        | Only for old app versions that do not use the live connection yet   |
 
-The server does not start without the three needed settings, and says which one is missing.
+The server does not start without the three needed settings, and says what is wrong with them. The
+database address must contain the name of the database (`…mongodb.net/abacus?…`); without it MongoDB
+would quietly use an empty one.
 
 ## Where to find what
 
@@ -116,6 +118,17 @@ and deletes it afterwards. GitHub runs the same checks on every push.
 
 ## Going live
 
-Railway builds the branch `main` and switches over once `/health` answers. If a needed setting is
-missing or the database can not be reached, the version before stays online. Release the backend
-before the website when a change needs both.
+Railway builds every push to the branch `main`, with the Node.js version from `package.json`, and
+starts it with the command in the [`Procfile`](Procfile). Release the backend before the website when
+a change needs both.
+
+These settings belong to the service in Railway:
+
+| Setting                                        | Value          | Why                                                                            |
+| ---------------------------------------------- | -------------- | ------------------------------------------------------------------------------ |
+| Variables                                      | see "Settings" | The three needed ones, and the optional ones in use                            |
+| Settings → Deploy → Healthcheck Path           | `/health`      | The running version stays online until the new one has reached the database    |
+| Variable `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` | `15`           | Time the old version gets to finish what it is doing. Without it there is none |
+
+[`railway.json`](railway.json) sets the health check as well, but Railway stops reading that file on
+1 January 2027. It can go once the setting above is in place.

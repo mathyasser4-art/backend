@@ -12,13 +12,22 @@ const positiveInt = (value, fallback) => {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
 };
 
+/**
+ * The database address inside a pasted value. Hosts keep a value exactly as it
+ * was pasted, often with spaces, quotes or a piece of code around it.
+ */
+const databaseAddress = (value = '') => value.match(/mongodb(?:\+srv)?:\/\/[^\s'"`]+/)?.[0] || '';
+
+/** Without a name MongoDB quietly uses an empty database called "test". */
+const hasDatabaseName = (address) => /^[^:]+:\/\/[^/]+\/[^/?]+/.test(address);
+
 // Several controllers read SALTROUNDS straight from process.env.
 process.env.SALTROUNDS = String(positiveInt(process.env.SALTROUNDS, 10));
 
 const env = {
   isProduction: process.env.NODE_ENV === 'production',
   port: positiveInt(process.env.PORT, 3000),
-  mongoUrl: process.env.MONGO_CONNECTION_STRING || '',
+  mongoUrl: databaseAddress(process.env.MONGO_CONNECTION_STRING),
   tokenSecret: process.env.TOKEN_SECRET_KEY || '',
   /** Prefix the apps put before the token in the `authrization` header. */
   authPrefix: process.env.AUTH_SECRET_KEY || '',
@@ -32,6 +41,17 @@ const env = {
   },
 };
 
-const missingSettings = () => REQUIRED.filter((name) => !process.env[name]);
+/** Everything that keeps the server from starting, in words. */
+const settingProblems = () => {
+  const problems = REQUIRED.filter((name) => !process.env[name]).map(
+    (name) => `${name} is missing`,
+  );
+  if (process.env.MONGO_CONNECTION_STRING && !env.mongoUrl) {
+    problems.push('MONGO_CONNECTION_STRING is not a MongoDB address');
+  } else if (env.mongoUrl && !hasDatabaseName(env.mongoUrl)) {
+    problems.push('MONGO_CONNECTION_STRING has no database name: mongodb+srv://…mongodb.net/NAME');
+  }
+  return problems;
+};
 
-module.exports = { env, missingSettings };
+module.exports = { env, settingProblems };

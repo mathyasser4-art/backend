@@ -13,7 +13,7 @@
  */
 const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
-const { env, missingSettings } = require('../src/config/env');
+const { env, settingProblems } = require('../src/config/env');
 const User = require('../DB/models/user.model');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -126,9 +126,8 @@ const run = async ([name, ...words]) => {
 };
 
 const main = async () => {
-  if (missingSettings().includes('MONGO_CONNECTION_STRING')) {
-    throw new Error('MONGO_CONNECTION_STRING is missing, see .env.example');
-  }
+  const problem = settingProblems().find((text) => text.startsWith('MONGO_CONNECTION_STRING'));
+  if (problem) throw new Error(`${problem}. See .env.example.`);
   await mongoose.connect(env.mongoUrl, { serverSelectionTimeoutMS: 5000 });
   try {
     console.log(await run(process.argv.slice(2)));
